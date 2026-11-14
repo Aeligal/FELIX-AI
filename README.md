@@ -20,8 +20,8 @@ hand-written strategy:
 | **2. Game play** — [`frc_sim/`](frc_sim) | Play full 3-vs-3 matches of the 2026 FRC game *REBUILT*: collect FUEL, score in the right shift, defend, cooperate without talking | Trained by self-play; current champion wins **100%** of test matches against scripted drivers |
 | **3. Vision** — [`vision/`](vision) | A Limelight-style camera model in a 3D version of the field: detects balls and robots, reads AprilTags, tracks and predicts robots it cannot see | Experimental, early results |
 
-The AI program (`felix_agent`) is plain C++17 with no dependencies. It builds on macOS, Windows and Linux,
-including small ARM boards. The simulators run in the free [Godot 4.7](https://godotengine.org/) engine.
+The AI program (`felix_agent`) is plain C++17 with no dependencies. It builds on macOS, Windows, Linux and the
+**Raspberry Pi**. The simulators run in the free [Godot 4.7](https://godotengine.org/) engine.
 
 ## Try it in 5 minutes
 
@@ -38,6 +38,60 @@ godot --path frc_sim -- --model latest
 
 **Full guide** (every OS, driving the mazes, building and training your own model):
 **[GETTING_STARTED.md](GETTING_STARTED.md)**.
+
+## 👁️ Limelight-style vision: FELIX only knows what its camera sees
+
+Real FRC robots don't get a perfect map of the field. Most of them see through a **Limelight** camera. So
+FELIX is trained the same way:
+
+- **Every robot has a simulated Limelight.** The 3D version of the REBUILT field renders a real camera image
+  for each of the six robots. The camera is 320×240 with a 91° wide lens like a Limelight 3G, mounted 42 cm
+  up and tilted 12° down, with realistic latency.
+- **A neural detector reads the image.** It is a small CenterNet-style network of about 0.2 M parameters. It
+  finds FUEL and robots, tells blue from red, and estimates distance and heading.
+- **AprilTags and botpose.** It finds the 36h11 AprilTags on the HUB, TOWER and OUTPOST and computes the
+  robot's field position from all visible tag corners at once (MegaTag-style PnP).
+- **It speaks Limelight.** For every camera, the "camera brain" (`vision/camnet/brain.py`) publishes the
+  same numbers a Limelight sends to NetworkTables: `tv`, `tx`, `ty`, `ta`, `tclass`, `tid`, `tl`, plus
+  `botpose`. Code written against these values reads the simulated camera like a real one.
+- **Memory for what it can't see.** A world model tracks every robot the camera has seen. It keeps unseen
+  robots for 6 seconds and predicts where they are going with a learned path predictor.
+- **Thousands of matches without rendering.** For fast headless training, an emulator gives FELIX the same
+  output format. `vision/calibrate_emulator.py` sets its misses and noise from your trained detector, so
+  they are measured, not guessed.
+
+```bash
+godot --path frc_sim res://scenes/main3d.tscn -- --demo --vision emu   # two windows: the match + every camera and its numbers
+```
+
+Full details: [vision/README.md](vision/README.md).
+
+## 🍓 Runs on a Raspberry Pi
+
+The AI is one small C++17 program, `felix_agent`. It needs nothing beyond the standard library and sockets,
+so it builds on a **Raspberry Pi 4** with `cmake` in a few minutes:
+
+- **Bit-exact everywhere.** The network computes the same output bits on a Mac, a Windows PC and a Pi.
+  It uses its own portable math and no fused multiply-add, and a reference-model test proves the match on
+  your own board (`ctest`).
+- **Fast enough to spare.** A forward pass takes microseconds, far below FELIX's 50 ms (20 Hz) control step.
+  `--bench` measures the Pi's speed and network round trip on your setup.
+- **Plug it into anything.** FELIX talks to its world through one line of JSON per step over TCP:
+  observations in, actions out. The simulator is one world. Your own program can be another: a different
+  simulator, a test rig or your team's robot code. Write the same small adapter and FELIX doesn't know the
+  difference.
+- **Try it now.** Run the simulator on your PC and FELIX on the Pi, connected over your network:
+
+```bash
+# on the PC:  godot --path felix_sim -- --ai --realtime
+# on the Pi:
+sudo apt install -y build-essential cmake
+cd felix && cmake -S . -B build && cmake --build build -j4 && ctest --test-dir build
+./build/felix_agent --mode play --host <PC-IP> --episodes 5 --bench
+```
+
+Step-by-step Pi setup, the protocol and troubleshooting:
+[docs/MAZE_SIMULATOR.md](docs/MAZE_SIMULATOR.md#4-connecting-the-pi-to-the-pc).
 
 ## What is in here
 

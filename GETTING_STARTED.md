@@ -92,6 +92,21 @@ godot --path ../frc_sim -- --model latest                                # watch
 Add `--resume` to continue a stopped run. `./build/felix_agent --help` lists every option. Fewer `--servers`
 uses less CPU. Training is CPU-only; no GPU is needed.
 
+## 7. The Limelight-style camera model (Python)
+
+```bash
+cd vision && python -m venv .venv && .venv/bin/pip install numpy opencv-python torch     # Windows: .venv\Scripts\pip
+GODOT=/path/to/godot ./gen_data.sh "$PWD/data" 10000 31 32     # labelled camera frames (keep the Godot window visible: it renders them)
+.venv/bin/python pack_data.py data/pack data/cap*
+.venv/bin/python -m camnet.train data/pack models/camnet.pt --minutes 60 --workers 0      # train the detector
+.venv/bin/python calibrate_emulator.py data/pack models/camnet.pt emulator_calib.json      # emulator <- your detector
+.venv/bin/python -m camnet.brain --model models/camnet.pt --port 9300 &                  # the camera brain
+cd .. && godot --path frc_sim res://scenes/main3d.tscn -- --demo --vision live            # real frames -> detector -> FELIX
+```
+
+Every camera's result includes a `limelight` block with `tv tx ty ta tclass tid tl`, the same names a real
+Limelight publishes. Without Python, `--vision emu` runs the same demo on the emulator.
+
 More detail on the maze simulator, its protocol and running the AI on a second computer:
 [docs/MAZE_SIMULATOR.md](docs/MAZE_SIMULATOR.md). Camera model: [vision/README.md](vision/README.md). The Neural
 Explorer (open `tools/explorer/index.html` in a browser): [tools/explorer/README.md](tools/explorer/README.md).
