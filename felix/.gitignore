@@ -1,0 +1,11 @@
+build/
+*.tmp
+logs/*.csv
+logs/*.out
+models/*.bak
+models/candidate.txt
+data/
+build_dev/
+build_win/
+incoming/
+logs/outgoing/

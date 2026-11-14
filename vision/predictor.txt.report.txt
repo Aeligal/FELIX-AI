@@ -1,0 +1,1 @@
+samples 1087323 held-out error network 2.437 m, fading velocity 3.159 m, standing still 2.731 m

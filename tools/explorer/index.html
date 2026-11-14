@@ -1,0 +1,1359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F.E.L.I.X. Neural Explorer</title>
+<style>
+:root {
+  --bg: #04070d;
+  --panel: rgba(9, 16, 28, 0.78);
+  --line: rgba(120, 170, 255, 0.16);
+  --text: #e6eefb;
+  --dim: #8796b0;
+  --faint: #4b5873;
+  --cyan: #38e1ff;
+  --magenta: #ff4fd8;
+  --green: #3dffa8;
+  --amber: #ffbe3d;
+  --red: #ff5a6a;
+  --violet: #9b8cff;
+  --s: 1;            /* presentation scale */
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: default; }
+
+header {
+  position: fixed; top: 0; left: 0; right: 0; height: calc(64px * var(--s));
+  display: flex; align-items: center; gap: calc(18px * var(--s)); padding: 0 calc(22px * var(--s));
+  background: linear-gradient(180deg, rgba(4,7,13,0.95), rgba(4,7,13,0));
+  pointer-events: none; z-index: 5;
+}
+.brand { font-weight: 700; letter-spacing: 0.22em; font-size: calc(17px * var(--s)); }
+.brand b { color: var(--cyan); font-weight: 700; }
+.brand span { display: block; font-size: calc(10px * var(--s)); letter-spacing: 0.28em; color: var(--dim); font-weight: 500; margin-top: 2px; }
+.chips { display: flex; gap: calc(10px * var(--s)); margin-left: auto; pointer-events: auto; align-items: center; }
+.chip {
+  display: flex; align-items: center; gap: 8px; padding: calc(6px * var(--s)) calc(12px * var(--s));
+  border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
+  font-size: calc(11px * var(--s)); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim);
+  white-space: nowrap; cursor: pointer;
+}
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.chip.live { color: var(--text); border-color: rgba(61,255,168,0.45); }
+.chip.live .dot { background: var(--green); box-shadow: 0 0 10px var(--green); animation: blink 1.4s infinite; }
+.chip.warn { color: var(--amber); border-color: rgba(255,190,61,0.4); }
+.chip.warn .dot { background: var(--amber); }
+@keyframes blink { 50% { opacity: 0.35; } }
+button.chip { font-family: inherit; }
+
+body.moded #metrics { top: calc(108px * var(--s)); }
+#metrics {
+  position: fixed; left: calc(22px * var(--s)); top: calc(70px * var(--s)); display: flex; gap: calc(10px * var(--s));
+  z-index: 4; pointer-events: none; flex-wrap: wrap; max-width: calc(100vw - 420px * var(--s));
+}
+.metric { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: calc(7px * var(--s)) calc(12px * var(--s)); min-width: calc(84px * var(--s)); }
+.metric .k { font-size: calc(9.5px * var(--s)); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
+.metric .v { font-family: var(--mono); font-size: calc(19px * var(--s)); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.metric .src { font-size: calc(8.5px * var(--s)); color: var(--faint); letter-spacing: 0.08em; margin-top: 1px; }
+.metric.drive .v { color: var(--cyan); }
+.metric.train .v { color: var(--violet); }
+
+#side {
+  position: fixed; right: calc(16px * var(--s)); top: calc(70px * var(--s)); bottom: calc(16px * var(--s)); width: calc(350px * var(--s));
+  display: flex; flex-direction: column; gap: calc(10px * var(--s)); z-index: 4;
+}
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: calc(14px * var(--s)) calc(16px * var(--s)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.card h3 { margin: 0 0 6px; font-size: calc(10px * var(--s)); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+#explain-title { font-size: calc(19px * var(--s)); font-weight: 650; margin: 2px 0 8px; }
+#explain-body { font-size: calc(13.5px * var(--s)); line-height: 1.55; color: #c7d3e8; }
+#explain-body p { margin: 0 0 8px; }
+#explain-body .tag { display: inline-block; font-size: calc(9.5px * var(--s)); letter-spacing: 0.12em; text-transform: uppercase; padding: 2px 7px; border-radius: 5px; margin-right: 6px; border: 1px solid; }
+.tag.real { color: var(--green); border-color: rgba(61,255,168,0.4); }
+.tag.code { color: var(--cyan); border-color: rgba(56,225,255,0.4); }
+.tag.curated { color: var(--violet); border-color: rgba(155,140,255,0.45); }
+.tag.deco { color: var(--dim); border-color: var(--faint); }
+#explain-body pre { white-space: pre-wrap; font-family: var(--mono); font-size: calc(11px * var(--s)); color: #a9b9d6; background: rgba(0,0,0,0.3); border-radius: 8px; padding: 8px 10px; margin: 6px 0 8px; max-height: 190px; overflow: auto; }
+#explain { flex: 0 1 auto; overflow: auto; max-height: 58%; }
+#feed { flex: 1 1 auto; overflow: hidden; display: flex; flex-direction: column; min-height: 120px; }
+#feed-list { overflow: hidden; display: flex; flex-direction: column; gap: 5px; font-size: calc(12px * var(--s)); }
+.ev { padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,0.03); border-left: 3px solid var(--faint); color: #c7d3e8; animation: in 0.4s ease; }
+.ev .t { color: var(--faint); font-family: var(--mono); font-size: calc(10px * var(--s)); margin-right: 6px; }
+.ev.drive { border-left-color: var(--cyan); }
+.ev.training { border-left-color: var(--violet); }
+.ev.goal { border-left-color: var(--green); }
+.ev.bad { border-left-color: var(--red); }
+.ev.sys { border-left-color: var(--faint); color: var(--dim); }
+@keyframes in { from { opacity: 0; transform: translateX(12px); } }
+
+#legend {
+  position: fixed; left: calc(22px * var(--s)); bottom: calc(14px * var(--s)); z-index: 4; display: flex; gap: calc(16px * var(--s));
+  font-size: calc(10.5px * var(--s)); color: var(--dim); letter-spacing: 0.04em; pointer-events: none; flex-wrap: wrap; max-width: calc(100vw - 420px * var(--s));
+}
+#legend i { display: inline-block; width: 22px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+#controls { display: flex; gap: 8px; align-items: center; }
+select.chip { appearance: none; -webkit-appearance: none; color: var(--text); font-family: inherit; text-transform: none; letter-spacing: 0.02em; }
+body.present #controls .hide-present { display: none; }
+body.present #legend { font-size: calc(12px * var(--s)); }
+#banner {
+  position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
+  text-align: center; color: var(--dim); font-size: calc(12px * var(--s)); letter-spacing: 0.3em; text-transform: uppercase; opacity: 0; transition: opacity 0.8s;
+}
+#banner.show { opacity: 0.85; }
+#banner b { display: block; color: var(--text); font-size: calc(15px * var(--s)); letter-spacing: 0.32em; margin-bottom: 6px; }
+
+/* ---- views */
+.tabs { display: flex; gap: 4px; margin-left: calc(26px * var(--s)); pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.tab { border: 0; background: transparent; color: var(--dim); font: 600 calc(11px * var(--s)) var(--sans); letter-spacing: 0.14em; text-transform: uppercase; padding: calc(6px * var(--s)) calc(14px * var(--s)); border-radius: 999px; cursor: pointer; transition: background 0.25s, color 0.25s; }
+.tab:hover { color: var(--text); }
+.tab.on { background: linear-gradient(135deg, rgba(56,225,255,0.22), rgba(155,140,255,0.22)); color: var(--text); box-shadow: inset 0 0 0 1px rgba(56,225,255,0.35); }
+.chip.on { color: var(--text); border-color: rgba(255,190,61,0.6); background: rgba(255,190,61,0.12); }
+.view { position: fixed; left: 0; right: 0; top: calc(64px * var(--s)); bottom: calc(30px * var(--s)); display: none; z-index: 2; }
+body[data-view="net"] #view-net, body[data-view="evidence"] #view-evidence { display: block; animation: fadein 0.45s ease; }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } }
+body:not([data-view="system"]) #metrics, body:not([data-view="system"]) #legend, body:not([data-view="system"]) #banner { display: none; }
+body[data-view="evidence"] #side { display: none; }
+#view-net canvas { position: absolute; left: 0; top: 0; width: calc(100% - 380px * var(--s)); height: 100%; cursor: grab; }
+#net-controls { position: absolute; left: calc(18px * var(--s)); top: calc(10px * var(--s)); display: flex; gap: 8px; flex-wrap: wrap; z-index: 3; max-width: calc(100% - 420px * var(--s)); }
+.mini { font: 600 calc(10.5px * var(--s)) var(--sans); letter-spacing: 0.08em; color: var(--dim); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: calc(5px * var(--s)) calc(10px * var(--s)); cursor: pointer; }
+.mini:hover { color: var(--text); }
+.mini.on { color: var(--text); border-color: rgba(56,225,255,0.55); background: rgba(56,225,255,0.12); }
+.mini:disabled { opacity: 0.35; cursor: default; }
+select.mini { max-width: 260px; }
+body.present .hide-present { display: none !important; }
+body.moded #net-controls { top: calc(52px * var(--s)); }
+
+/* ---- status bar */
+#status { position: fixed; left: 0; right: 0; bottom: 0; height: calc(30px * var(--s)); z-index: 6; display: flex; align-items: center; gap: calc(6px * var(--s)); padding: 0 calc(14px * var(--s)); background: rgba(3,6,11,0.92); border-top: 1px solid var(--line); font-size: calc(10.5px * var(--s)); }
+#status .chip { padding: calc(2px * var(--s)) calc(10px * var(--s)); font-size: calc(10px * var(--s)); }
+#status .sep { flex: 1; }
+#fresh { color: var(--faint); font-family: var(--mono); font-size: calc(10px * var(--s)); white-space: nowrap; overflow: hidden; }
+#fresh b { font-weight: 500; }
+#fresh .ok { color: var(--green); } #fresh .stale { color: var(--amber); } #fresh .none { color: var(--faint); }
+#legend { bottom: calc(40px * var(--s)) !important; }
+#side { bottom: calc(42px * var(--s)) !important; }
+
+/* ---- mode badge (demo / replay) */
+#mode-badge { position: fixed; top: calc(70px * var(--s)); left: 50%; transform: translateX(-50%); z-index: 7; display: none; padding: calc(7px * var(--s)) calc(16px * var(--s)); border-radius: 999px; font: 700 calc(11.5px * var(--s)) var(--sans); letter-spacing: 0.18em; cursor: pointer; white-space: nowrap; }
+#mode-badge.demo { display: block; background: rgba(255,190,61,0.16); color: var(--amber); border: 1px solid rgba(255,190,61,0.7); box-shadow: 0 0 24px rgba(255,190,61,0.25); animation: blink 2.4s infinite; }
+#mode-badge.replay { display: block; background: rgba(127,162,255,0.16); color: #a9bfff; border: 1px solid rgba(127,162,255,0.7); }
+.metric.demo { border-color: rgba(255,190,61,0.5); } .metric.demo .v { color: var(--amber); }
+.metric.replay { border-color: rgba(127,162,255,0.5); } .metric.replay .v { color: #a9bfff; }
+.tag.demo { color: var(--amber); border-color: rgba(255,190,61,0.5); }
+.ev.demo { border-left-color: var(--amber); } .ev.replay { border-left-color: #7fa2ff; }
+.ev .src { font-size: calc(8.5px * var(--s)); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); margin-left: 6px; }
+.ev .d { display: block; color: var(--dim); font-size: calc(11px * var(--s)); margin-top: 2px; }
+#feed-list { overflow-y: auto !important; }
+a.srclink { color: var(--cyan); text-decoration: none; border-bottom: 1px dotted rgba(56,225,255,0.5); cursor: pointer; font-family: var(--mono); font-size: 0.92em; }
+
+/* ---- source inspector (read-only) */
+#source { position: fixed; top: calc(64px * var(--s)); bottom: calc(30px * var(--s)); right: 0; width: min(1100px, 70vw); z-index: 8; background: #060a13; border-left: 1px solid rgba(56,225,255,0.25); box-shadow: -30px 0 60px rgba(0,0,0,0.5); transform: translateX(104%); transition: transform 0.35s cubic-bezier(.2,.8,.2,1); display: flex; flex-direction: column; }
+#source.open { transform: none; }
+#src-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#src-head .ro { font: 700 10px var(--sans); letter-spacing: 0.16em; color: var(--cyan); border: 1px solid rgba(56,225,255,0.45); border-radius: 5px; padding: 3px 7px; }
+#src-path { font-family: var(--mono); font-size: calc(13px * var(--s)); color: var(--text); }
+#src-meta { font-size: calc(11px * var(--s)); color: var(--dim); margin-left: auto; text-align: right; }
+#src-body { flex: 1; display: flex; min-height: 0; }
+#src-side { width: 300px; flex: none; overflow: auto; padding: 10px 12px; border-right: 1px solid var(--line); font-size: calc(12px * var(--s)); }
+#src-side h4 { margin: 12px 0 6px; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); }
+.src-box { background: rgba(255,255,255,0.03); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; color: #c7d3e8; line-height: 1.45; }
+.src-box .tag { display: inline-block; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; border: 1px solid; margin-right: 6px; }
+.src-item { padding: 4px 6px; border-radius: 6px; cursor: pointer; color: #c7d3e8; display: flex; gap: 6px; align-items: baseline; font-family: var(--mono); font-size: calc(11px * var(--s)); }
+.src-item:hover { background: rgba(56,225,255,0.08); }
+.src-item.sel { background: rgba(56,225,255,0.16); }
+.src-item i { margin-left: auto; color: var(--faint); font-style: normal; white-space: nowrap; }
+.src-item .kind { width: 14px; text-align: center; border-radius: 3px; font-size: 9px; color: #04070d; background: var(--violet); flex: none; }
+.src-item .k-function { background: var(--cyan); } .src-item .k-class { background: var(--magenta); } .src-item .k-signal { background: var(--amber); } .src-item .k-preload { background: var(--green); }
+.src-item .rel { color: var(--violet); font-size: 9.5px; flex: none; }
+.src-item .inf { color: var(--amber); font-size: 9px; border: 1px solid rgba(255,190,61,0.4); border-radius: 3px; padding: 0 3px; }
+.src-empty, .src-foot { color: var(--faint); font-size: 11px; padding: 4px 6px; }
+#src-code { flex: 1; overflow: auto; font-family: var(--mono); font-size: calc(12px * var(--s)); line-height: 1.55; }
+.src-loading { padding: 20px; color: var(--dim); }
+table.code { border-collapse: collapse; width: 100%; }
+table.code td.ln { color: #3d4a64; text-align: right; padding: 0 12px 0 10px; user-select: none; vertical-align: top; border-right: 1px solid rgba(120,170,255,0.08); }
+table.code td.tx { white-space: pre; padding-left: 14px; color: #cfd9ee; }
+table.code tr.hl td { background: rgba(56,225,255,0.12); }
+table.code tr.hl td.ln { color: var(--cyan); }
+.tk-c { color: #5f7193; font-style: italic; } .tk-s { color: #9ee6a0; } .tk-n { color: #ffbe7a; } .tk-k { color: #c792ea; } .tk-f { color: #82cfff; } .tk-t { color: #ffcb6b; } .tk-p { color: #ff79c6; }
+
+/* ---- evidence */
+body:not([data-view="system"]) canvas#c { visibility: hidden; }
+#view-net { background: var(--bg); }
+#view-evidence { background: radial-gradient(ellipse at 40% 20%, #0b1426, #03060b 70%); overflow-y: auto; padding: calc(14px * var(--s)) calc(18px * var(--s)) 40px; }
+.ev-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: calc(12px * var(--s)); }
+.ev-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: calc(14px * var(--s)) calc(16px * var(--s)); min-width: 0; }
+.ev-card h3 { margin: 0 0 4px; font-size: calc(10.5px * var(--s)); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+.ev-card h3 .scope { margin-left: auto; letter-spacing: 0.08em; text-transform: none; font-weight: 500; color: var(--faint); font-size: calc(10px * var(--s)); }
+.ev-card .sub { color: var(--dim); font-size: calc(11.5px * var(--s)); margin-bottom: 8px; line-height: 1.45; }
+.span4 { grid-column: span 4; } .span5 { grid-column: span 5; } .span6 { grid-column: span 6; } .span7 { grid-column: span 7; } .span8 { grid-column: span 8; } .span12 { grid-column: span 12; }
+@media (max-width: 1300px) { .span4, .span5, .span6, .span7, .span8 { grid-column: span 12; } }
+canvas.chart { width: 100%; height: calc(150px * var(--s)); display: block; }
+canvas.chart.tall { height: calc(220px * var(--s)); }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid rgba(120,170,255,0.06); font-size: calc(12.5px * var(--s)); }
+.kv span { color: var(--dim); } .kv b { font-family: var(--mono); font-weight: 500; text-align: right; }
+.good { color: var(--green) !important; } .bad { color: var(--red) !important; }
+.up { color: var(--green); font-size: 0.85em; } .down { color: var(--red); font-size: 0.85em; } .flat { color: var(--dim); font-size: 0.85em; }
+.note { color: var(--faint); font-size: calc(10.5px * var(--s)); margin-top: 8px; line-height: 1.45; }
+.na { color: var(--faint); font-style: italic; font-size: calc(12px * var(--s)); padding: 10px 0; }
+.dot-live { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 6px; box-shadow: 0 0 8px var(--green); }
+.legend-row { display: flex; gap: 14px; flex-wrap: wrap; font-size: calc(10.5px * var(--s)); color: var(--dim); margin: 4px 0 6px; }
+.legend-row i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.ms { padding: 6px 8px; border-left: 3px solid var(--faint); margin-bottom: 5px; background: rgba(255,255,255,0.02); border-radius: 6px; font-size: calc(12px * var(--s)); }
+.ms.good { border-left-color: var(--green); color: inherit !important; } .ms.bad { border-left-color: var(--red); color: inherit !important; } .ms.warn { border-left-color: var(--amber); }
+.ms .g { font-family: var(--mono); color: var(--faint); margin-right: 8px; font-size: 0.9em; } .ms .d { display: block; color: var(--dim); font-size: 0.9em; margin-top: 1px; }
+#ev-milestones { max-height: calc(260px * var(--s)); overflow: auto; }
+.tbl { width: 100%; border-collapse: collapse; font-size: calc(11.5px * var(--s)); }
+.tbl th { text-align: left; color: var(--dim); font-weight: 500; font-size: 0.9em; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 4px 6px; border-bottom: 1px solid rgba(120,170,255,0.05); font-family: var(--mono); }
+.recrow { display: flex; gap: 12px; align-items: center; font-size: calc(12px * var(--s)); padding: 4px 0; border-bottom: 1px solid rgba(120,170,255,0.05); }
+.recrow span:nth-child(3) { min-width: 90px; } .recrow button { margin-left: auto; }
+#ev-recordings { max-height: 180px; overflow: auto; }
+#tip { position: fixed; display: none; z-index: 20; pointer-events: none; background: rgba(4,7,13,0.95); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 11.5px; font-family: var(--mono); }
+#tip span { color: var(--dim); }
+
+/* ---- tour */
+#tour { position: fixed; left: 50%; bottom: calc(52px * var(--s)); transform: translate(-50%, 20px); width: min(760px, 70vw); z-index: 9; background: rgba(8,14,26,0.95); border: 1px solid rgba(56,225,255,0.35); border-radius: 18px; padding: calc(20px * var(--s)) calc(24px * var(--s)); box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(56,225,255,0.08); opacity: 0; pointer-events: none; transition: opacity 0.4s, transform 0.4s; }
+#tour.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#tour .k { font-size: calc(10px * var(--s)); letter-spacing: 0.2em; color: var(--violet); text-transform: uppercase; }
+#tour-title { font-size: calc(24px * var(--s)); font-weight: 700; margin: 4px 0 8px; }
+#tour-text { font-size: calc(16px * var(--s)); line-height: 1.55; color: #c7d3e8; }
+#tour .row { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+#tour-count { color: var(--dim); font-family: var(--mono); font-size: 12px; margin-right: auto; }
+#spot { position: fixed; display: none; z-index: 3; pointer-events: none; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(2,4,8,0.62), 0 0 0 2px rgba(56,225,255,0.65), 0 0 40px rgba(56,225,255,0.35); transition: all 0.6s cubic-bezier(.2,.8,.2,1); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<header>
+  <div class="brand"><b>F.E.L.I.X.</b> NEURAL EXPLORER<span>FIELD EXPLORATION AND LOCOMOTION INTELLIGENCE EXPERIMENT</span></div>
+  <nav class="tabs">
+    <button class="tab on" data-view="system" title="The whole system, left to right (1)">System</button>
+    <button class="tab" data-view="net" title="Interactive 3D neural network (2)">Network 3D</button>
+    <button class="tab" data-view="evidence" title="Live performance and training evidence (3)">Evidence</button>
+  </nav>
+  <div class="chips">
+    <div id="controls">
+      <select class="chip hide-present" id="model-pick" title="Model shown in the System view"></select>
+      <button class="chip" id="btn-tour" title="Guided overview for a nontechnical audience (T)">Tour</button>
+      <button class="chip hide-present" id="btn-demo" title="Synthetic demo inputs when no simulator is running. Always labelled DEMO.">Demo data</button>
+      <button class="chip" id="btn-present" title="Fullscreen presentation mode (P)">Present</button>
+    </div>
+  </div>
+</header>
+<div id="mode-badge" title="Click to stop"></div>
+<div id="spot"></div>
+
+<div class="view" id="view-net">
+  <canvas id="c3d"></canvas>
+  <div id="net-controls">
+    <button class="mini" id="net-system" title="Back to the System view">← System</button>
+    <select class="mini" id="net-model" title="Network (model file or training checkpoint)"></select>
+    <select class="mini hide-present" id="net-compare" title="Compare with another model of the same shape"></select>
+    <button class="mini hide-present" id="net-diff" title="Colour lines by weight difference">Show difference</button>
+    <button class="mini" id="net-2d">2D</button><button class="mini on" id="net-3d">3D</button>
+    <button class="mini on" id="net-rotate" title="Slow automatic rotation when idle">Auto-rotate</button>
+    <button class="mini" id="net-reset" title="Reset camera and selection">Reset view</button>
+  </div>
+</div>
+
+<div class="view" id="view-evidence">
+  <div class="ev-grid">
+    <div class="ev-card span7">
+      <h3>Training run <span class="scope"><select class="mini" id="ev-log" title="Training log (felix/logs/*.csv)"></select></span></h3>
+      <div class="sub">One point per training generation, straight from the CSV the trainer writes. Three different measures, never mixed:</div>
+      <div class="legend-row"><span><i style="background:#9b8cff"></i>Training mazes reached (new mazes each generation; training progress)</span><span><i style="background:#3dffa8"></i>Exam: never-seen validation mazes (chooses the saved model)</span><span><i style="background:#ffbe3d"></i>Independent test: only logged, never used for decisions</span></div>
+      <canvas class="chart tall" id="ev-train-chart"></canvas>
+      <div class="note">Shaded bands = difficulty stages. Raw values, no smoothing: drops are real.</div>
+    </div>
+    <div class="ev-card span5"><h3>Run summary <span class="scope">from the CSV</span></h3><div id="ev-train-stats"></div></div>
+    <div class="ev-card span5"><h3>Milestones <span class="scope">improvements and regressions</span></h3><div id="ev-milestones"></div></div>
+    <div class="ev-card span7"><h3>Model verification <span class="scope">this browser</span></h3><div id="ev-verify"></div></div>
+    <div class="ev-card span4"><h3>Machine <span class="scope">whole system</span></h3><div id="ev-sys-stats"></div></div>
+    <div class="ev-card span4"><h3>CPU <span class="scope">whole system · last hour</span></h3><canvas class="chart" id="ev-cpu-chart"></canvas></div>
+    <div class="ev-card span4"><h3>Memory used <span class="scope">whole system · last hour</span></h3><canvas class="chart" id="ev-mem-chart"></canvas></div>
+    <div class="ev-card span7"><h3>FELIX processes <span class="scope">per process (ps)</span></h3><div id="ev-proc"></div></div>
+    <div class="ev-card span5"><h3>FELIX vs Explorer CPU <span class="scope">% of one core</span></h3><canvas class="chart" id="ev-felix-chart"></canvas></div>
+    <div class="ev-card span4"><h3>Live drive <span class="scope">relay · real episodes</span></h3><div id="ev-drive-stats"></div></div>
+    <div class="ev-card span4"><h3>Episode reward <span class="scope">green goal · red hit · amber timeout</span></h3><canvas class="chart" id="ev-drive-chart"></canvas></div>
+    <div class="ev-card span4"><h3>Success rate <span class="scope">goals ÷ episodes so far</span></h3><canvas class="chart" id="ev-rate-chart"></canvas></div>
+    <div class="ev-card span5"><h3>Inference timing <span class="scope">measured at the relay</span></h3><div id="ev-timing"></div><canvas class="chart" id="ev-timing-chart"></canvas></div>
+    <div class="ev-card span7"><h3>Recorded episodes <span class="scope">replay real data</span></h3><div class="sub">The relay keeps the last 25 episodes step by step. Replay plays them back in the System and Network views, labelled REPLAY.</div><div id="ev-recordings"></div></div>
+    <div class="ev-card span12"><h3>Inference trace <span class="scope">observation → network output → action sent → result</span></h3><div id="ev-trace"></div></div>
+  </div>
+</div>
+
+<aside id="source" aria-label="Source inspector (read-only)">
+  <div id="src-head">
+    <button class="mini" id="src-back" title="Back">←</button><button class="mini" id="src-fwd" title="Forward">→</button>
+    <span class="ro">READ-ONLY SOURCE</span><span id="src-path"></span><span id="src-meta"></span>
+    <button class="mini" id="src-close" title="Close (Esc)">Close</button>
+  </div>
+  <div id="src-body"><div id="src-side"></div><div id="src-code"></div></div>
+</aside>
+
+<div id="tour">
+  <div class="k">Guided overview · curated text</div>
+  <div id="tour-title"></div>
+  <div id="tour-text"></div>
+  <div class="row"><span id="tour-count"></span>
+    <button class="mini" id="tour-auto" title="Advance automatically every 14 s">Auto-play</button>
+    <button class="mini" id="tour-prev">← Back</button><button class="mini on" id="tour-next">Next →</button>
+    <button class="mini" id="tour-close">End tour</button></div>
+</div>
+<div id="tip"></div>
+
+<footer id="status">
+  <div class="chip" id="chip-sim" title="Simulator connection"><span class="dot"></span><span id="chip-sim-t">Simulator · —</span></div>
+  <div class="chip" id="chip-drive" title="Drive relay (pass-through tap)"><span class="dot"></span><span id="chip-drive-t">Relay · —</span></div>
+  <div class="chip" id="chip-train" title="Training telemetry from felix/logs"><span class="dot"></span><span id="chip-train-t">Training · —</span></div>
+  <div class="chip" id="chip-model" title="Model verification"><span class="dot"></span><span id="chip-model-t">Model · loading</span></div>
+  <div class="chip" id="chip-mode" title="What the moving data is"><span class="dot"></span><span id="chip-mode-t">Idle</span></div>
+  <span class="sep"></span>
+  <span id="fresh"></span>
+</footer>
+
+<div id="metrics"></div>
+
+<div id="side">
+  <div class="card" id="explain">
+    <h3 id="explain-kicker">Explanation</h3>
+    <div id="explain-title">Welcome</div>
+    <div id="explain-body"></div>
+  </div>
+  <div class="card" id="feed"><h3>Timeline</h3><div id="feed-list"></div></div>
+</div>
+
+<div id="legend">
+  <span><i style="background:linear-gradient(90deg,var(--cyan),var(--magenta))"></i>Real model weights (cyan +, magenta −)</span>
+  <span><i style="background:var(--green)"></i>Bright motion = a real event</span>
+  <span><i style="background:#3a4660"></i>Grey drift = decorative idle animation, not data</span>
+</div>
+
+<div id="banner"><b>No live telemetry</b>Idle animation · structure and weights are real</div>
+
+<script>
+"use strict";
+// ============================================================================ data model
+// Everything numeric on screen comes from the server (/api/*, /events). The only invented
+// things are the ambient grey particles and the "breathing" of idle neurons; they are drawn
+// grey and the banner + legend say so.
+
+const S = {
+  models: [], model: null, modelVerified: null, modelPinned: false,
+  code: null,
+  training: null, drive: null,
+  driveLive: false, trainingLive: false,
+  obsSize: null,
+  // live drive state (real)
+  obs: null, act: null, hidden: null, episode: null, step: null, epReturn: null, progress: null,
+  lastStepT: 0, lastEvent: null,
+  selected: null,
+  view: "system",           // system | net | evidence
+  mode: null,               // null | "demo" (synthetic, browser-made) | "replay" (recorded real episode)
+  replayVerified: false,
+  verify: { steps: 0, maxDiff: 0, lastAt: null },
+  lastTrainingT: null, lastSystemT: null,
+};
+// What is on screen right now: live telemetry, a replay of recorded telemetry, or labelled demo data.
+const showing = () => S.driveLive || S.mode === "demo" || S.mode === "replay";
+// Neuron activity is drawn only when it is the verified computation (or clearly labelled demo data).
+const activationsOK = () => S.driveLive ? S.modelVerified === true : S.mode === "replay" ? S.replayVerified : S.mode === "demo";
+const modeName = () => S.driveLive ? "live" : S.mode;
+
+const INPUT_LABELS = [
+  "Ray −90°", "Ray −60°", "Ray −30°", "Ray 0°", "Ray +30°", "Ray +60°", "Ray +90°",
+  "Waypoint sin", "Waypoint cos", "Route left", "Speed",
+  "Rate −90°", "Rate −60°", "Rate −30°", "Rate 0°", "Rate +30°", "Rate +60°", "Rate +90°",
+  "Mover seen", "Mover ahead", "Mover right", "Mover v-ahead", "Mover v-right",
+];
+const OUTPUT_LABELS = ["Forward", "Turn"];
+
+// ============================================================================ plain-English explanations
+// Curated text (written for this explorer from README.md / source comments); each card says so.
+const AREAS = {
+  world: {
+    title: "World · the Godot simulator",
+    text: [
+      "A top-down 2D maze in Godot 4 (felix_sim/). It owns the physics: a fixed 1/20 s step, a 10 px robot circle, walls and moving walls.",
+      "Every step it casts 7 distance rays, finds the next waypoint on the shortest path, and sends those numbers to the AI. It never decides how to drive.",
+      "Route planning (nav_field.gd) lives here: in Phase 1 the AI is GIVEN the waypoint direction. The real robot will have to work it out itself.",
+    ],
+  },
+  link: {
+    title: "Link · TCP, one JSON line per step",
+    text: [
+      "The simulator and the AI are separate programs. They talk over TCP: the AI sends {\"cmd\":\"step\",\"action\":[forward,turn]}, the simulator replies with the next observation, reward and whether the episode ended.",
+      "The same link lets the AI on a Raspberry Pi drive the simulator running on the Mac.",
+    ],
+  },
+  perception: {
+    title: "Perception · what FELIX sees",
+    text: [
+      "The only input to the AI is this short list of numbers (11, 18 or 23, depending on the observation version). No camera image, no map.",
+      "0–6 are wall distances along 7 rays (1 = nothing within 6 cells). 7–8 point to the next waypoint. 9 is how much route is left, 10 is speed.",
+      "Version 2 adds how fast each ray is changing (something approaching), version 3 adds the nearest moving wall's position and velocity.",
+    ],
+  },
+  policy: {
+    title: "Policy · the neural network",
+    text: [
+      "A small multi-layer perceptron: inputs → 16 tanh neurons → 16 tanh neurons → 2 outputs. About 500–600 numbers in total (the weights drawn here).",
+      "It is purely reactive: same inputs, same outputs, no memory. That is why it is fast enough to run on a Raspberry Pi 20 times a second.",
+      "The lines are the real weights from the model file: cyan pushes a neuron up, magenta pushes it down, brighter means stronger.",
+    ],
+  },
+  actions: {
+    title: "Actions · what FELIX does",
+    text: [
+      "Two numbers between −1 and 1: Forward (full speed ahead … half-speed reverse) and Turn (left … right).",
+      "They go back over the link to the simulator, which moves the robot for 1/20 s and replies with what the sensors see next.",
+    ],
+  },
+  learning: {
+    title: "Learning · evolution strategy",
+    text: [
+      "FELIX learns by trial and error, without gradients: each generation it makes slightly mutated copies of the current best network, lets every copy drive the same brand-new random mazes, and keeps the best one.",
+      "Separate exam mazes (never trained on) decide which version is saved; an independent test set is only logged, to keep the results honest.",
+      "8 hidden simulators run in parallel during training.",
+    ],
+  },
+  tests: {
+    title: "Verification · tests and benchmarks",
+    text: [
+      "C++ tests (ctest) and headless Godot tests check determinism, the protocol, the maze generator and the training loop.",
+      "The fixed moving-wall benchmark drives the same 100 never-seen mazes for every driver, so skill can be told apart from luck.",
+    ],
+  },
+  control: {
+    title: "Control · felix_agent",
+    text: ["The felix_agent command-line program: choose a mode (play, train, exam, sweep…), load a model and connect to a simulator."],
+  },
+  reference: {
+    title: "Reference drivers (not the AI)",
+    text: ["Hand-written drivers used to check mazes are drivable and as baselines in benchmarks. They are never used to drive when FELIX is shown driving."],
+  },
+};
+const AREA_COLOR = {
+  world: "#4fb7ff", perception: "#38e1ff", link: "#7fa2ff", policy: "#9b8cff", actions: "#ff4fd8",
+  learning: "#b18cff", tests: "#5d6f92", control: "#ff7fd0", reference: "#5d8db8", other: "#5d6f92",
+};
+
+// ============================================================================ canvas + layout
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, SC = 1;
+let L = {};             // layout
+let neurons = [];       // [{x,y,layer,i,label,area}]
+let synapses = [];      // [{a,b,w,layer}]
+let files = [];         // code map nodes
+let fileEdges = [];
+let particles = [];
+const glow = {};        // area -> glow 0..1 (from real events)
+let rings = [];         // episode-end bursts (real)
+let hover = null;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  layout();
+}
+
+function layout() {
+  SC = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--s")) || 1;
+  const side = 370 * SC;
+  const x0 = 30 * SC, x1 = Math.max(x0 + 600, W - side - 20 * SC);
+  const mb = document.getElementById("metrics").getBoundingClientRect().bottom || 0;
+  const y0 = Math.max(222 * SC, mb + 88 * SC), yMainEnd = H * 0.68, y2 = yMainEnd + 30 * SC, y3 = H - 78 * SC;
+  const cw = x1 - x0;
+  L = {
+    x0, x1, y0, yMainEnd, y2, y3,
+    world: { x: x0, w: cw * 0.20 },
+    link: { x: x0 + cw * 0.215, w: cw * 0.075 },
+    perception: { x: x0 + cw * 0.30, w: cw * 0.15 },
+    policy: { x: x0 + cw * 0.46, w: cw * 0.30 },
+    actions: { x: x0 + cw * 0.78, w: cw * 0.22 },
+    learning: { x: x0, w: cw * 0.62 },
+    tests: { x: x0 + cw * 0.66, w: cw * 0.34 },
+  };
+  buildNetwork();
+  placeFiles();
+}
+
+function buildNetwork() {
+  neurons = []; synapses = [];
+  const sizes = S.model ? S.model.sizes : [11, 16, 16, 2];
+  const cols = [
+    L.perception.x + L.perception.w * 0.82,
+    L.policy.x + L.policy.w * 0.22,
+    L.policy.x + L.policy.w * 0.78,
+    L.actions.x + L.actions.w * 0.14,
+  ];
+  const top = L.y0 + 28 * SC, bottom = L.yMainEnd - 26 * SC;
+  sizes.forEach((n, l) => {
+    const span = Math.min(bottom - top, (l === 3 ? 140 : 9999) * SC * (l === 3 ? 1 : 1));
+    const mid = (top + bottom) / 2;
+    const gap = n > 1 ? Math.min(span / (n - 1), 46 * SC) : 0;
+    for (let i = 0; i < n; i++) {
+      neurons.push({
+        x: cols[Math.min(l, 3)], y: mid + (i - (n - 1) / 2) * gap, layer: l, i,
+        label: l === 0 ? (INPUT_LABELS[i] || `Input ${i}`) : l === sizes.length - 1 ? (OUTPUT_LABELS[i] || `Out ${i}`) : `H${l}.${i + 1}`,
+        phase: Math.random() * 6.28,
+      });
+    }
+  });
+  if (!S.model) return;
+  let p = 0, base = 0;
+  const byLayer = l => neurons.filter(n => n.layer === l);
+  for (let l = 0; l + 1 < sizes.length; l++) {
+    const A = byLayer(l), B = byLayer(l + 1), nin = sizes[l], nout = sizes[l + 1];
+    for (let j = 0; j < nout; j++)
+      for (let i = 0; i < nin; i++)
+        synapses.push({ a: A[i], b: B[j], w: S.model.params[p + j * nin + i], layer: l });
+    p += nin * nout + nout;
+  }
+  base = Math.max(...synapses.map(s => Math.abs(s.w)), 1e-6);
+  synapses.forEach(s => s.n = Math.abs(s.w) / base);
+}
+
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+
+function placeFiles() {
+  if (!S.code) { files = []; fileEdges = []; return; }
+  const region = {
+    world: { x: L.world.x + 8 * SC, y: L.y0 + (L.yMainEnd - L.y0) * 0.50, w: L.world.w - 16 * SC, h: (L.yMainEnd - L.y0) * 0.46 },
+    perception: null, reference: null,
+    link: { x: L.link.x, y: L.y0 + 40 * SC, w: L.link.w, h: L.yMainEnd - L.y0 - 70 * SC },
+    policy: { x: L.policy.x + L.policy.w * 0.42, y: L.y0 - 44 * SC, w: L.policy.w * 0.50, h: 22 * SC },
+    control: { x: L.actions.x + L.actions.w * 0.38, y: L.yMainEnd - 70 * SC, w: L.actions.w * 0.55, h: 50 * SC },
+    learning: { x: L.learning.x + L.learning.w * 0.50, y: L.y2 + 18 * SC, w: L.learning.w * 0.48, h: L.y3 - L.y2 - 28 * SC },
+    tests: { x: L.tests.x + 10 * SC, y: L.y2 + 30 * SC, w: L.tests.w - 20 * SC, h: L.y3 - L.y2 - 40 * SC },
+  };
+  region.perception = region.world; region.reference = region.world; region.other = region.tests;
+  const byPath = {};
+  const groups = {};
+  S.code.files.forEach(f => (groups[f.area] = groups[f.area] || []).push(f));
+  files = [];
+  for (const [area, list] of Object.entries(groups)) {
+    const r = region[area] || region.tests;
+    list.forEach((f, k) => {
+      let x, y;
+      if (area === "link") { x = r.x + r.w * (k % 2 ? 0.72 : 0.28); y = r.y + (k + 0.5) * r.h / list.length; }
+      else if (area === "policy") { x = r.x + (k + 0.5) * r.w / list.length; y = r.y + r.h * (k % 2 ? 0.75 : 0.25); }
+      else { x = r.x + r.w * (0.06 + 0.88 * hash(f.path)); y = r.y + r.h * (0.08 + 0.84 * hash(f.path + "y")); }
+      const node = { ...f, x, y, bx: x, by: y, phase: hash(f.path) * 6.28, r: (3 + Math.min(6, Math.sqrt(f.symbols || 1) * 0.9)) * SC };
+      files.push(node); byPath[f.path] = node;
+    });
+  }
+  fileEdges = S.code.edges.map(e => ({ a: byPath[e.a], b: byPath[e.b], w: e.w })).filter(e => e.a && e.b);
+}
+
+// ============================================================================ forward pass (same maths as felix/src/mlp.cpp)
+function forward(model, obs) {
+  const sizes = model.sizes, P = model.params;
+  let x = obs.slice(), p = 0;
+  const acts = [x];
+  for (let l = 0; l + 1 < sizes.length; l++) {
+    const nin = sizes[l], nout = sizes[l + 1], y = new Array(nout);
+    const b = p + nin * nout;
+    for (let j = 0; j < nout; j++) {
+      let s = P[b + j];
+      for (let i = 0; i < nin; i++) s += P[p + j * nin + i] * x[i];
+      y[j] = Math.tanh(s);
+    }
+    p = b + nout; x = y; acts.push(y);
+  }
+  return acts;
+}
+const matches = (acts, action) => action && acts && acts[acts.length - 1].every((v, i) => Math.abs(Math.max(-1, Math.min(1, v)) - action[i]) < 2e-3);
+
+// ============================================================================ particles
+function spawn(x0, y0, x1, y1, color, real, speed = 1, size = 2) {
+  const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 30, my = (y0 + y1) / 2 + (Math.random() - 0.5) * 30;
+  particles.push({ x0, y0, x1, y1, mx, my, t: 0, v: (0.012 + Math.random() * 0.01) * speed, color, real, size });
+  if (particles.length > 1400) particles.splice(0, particles.length - 1400);
+}
+function flowSynapses(acts, count, color) {
+  // the connections that contributed most to this decision (|weight × input|), from real values
+  const scored = synapses.map(s => ({ s, c: Math.abs(s.w * (acts[s.layer][s.a.i] ?? 0)) })).sort((a, b) => b.c - a.c).slice(0, count);
+  scored.forEach(({ s }) => spawn(s.a.x, s.a.y, s.b.x, s.b.y, color, true, 1.8, 2.2));
+}
+
+// ============================================================================ drawing
+let T = 0;
+function draw(now) {
+  const dt = Math.min(0.05, (now - (draw.last || now)) / 1000); draw.last = now; T += dt;
+  if (S.view !== "system") { requestAnimationFrame(draw); return; }   // other views draw themselves
+  if (S.tourFocus) glow[S.tourFocus] = 1;
+  ctx.clearRect(0, 0, W, H);
+  // backdrop: deep gradient + slow parallax dust (decorative)
+  const g = ctx.createRadialGradient(W * 0.45, H * 0.45, 50, W * 0.45, H * 0.45, Math.max(W, H) * 0.8);
+  g.addColorStop(0, "#0b1426"); g.addColorStop(1, "#03060b");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  drawDust();
+  drawAreas();
+  drawFileEdges();
+  drawSynapses();
+  drawRadar();
+  drawLoopArc();
+  drawParticles(dt);
+  drawNeurons();
+  drawActions();
+  drawFiles();
+  drawLearning();
+  drawRings(dt);
+  for (const k in glow) glow[k] = Math.max(0, glow[k] - dt * 1.6);
+  ambient(dt);
+  requestAnimationFrame(draw);
+}
+
+const dust = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7 }));
+function drawDust() {
+  ctx.save();
+  for (const d of dust) {
+    const x = ((d.x + T * 0.004 * d.z) % 1) * W, y = d.y * H;
+    ctx.globalAlpha = 0.12 + 0.25 * d.z * (0.6 + 0.4 * Math.sin(T * 0.7 + d.x * 40));
+    ctx.fillStyle = "#6f8fd0";
+    ctx.fillRect(x, y, 1.2 * d.z, 1.2 * d.z);
+  }
+  ctx.restore();
+}
+
+function areaHeader(key, x, y, w, sub) {
+  const a = AREAS[key];
+  const gl = glow[key] || 0;
+  ctx.save();
+  ctx.fillStyle = AREA_COLOR[key];
+  ctx.globalAlpha = 0.85 + gl * 0.15;
+  ctx.font = `600 ${11 * SC}px ${getVar("--sans")}`;
+  ctx.letterSpacing = `${2.5 * SC}px`;
+  ctx.fillText(a.title.split(" · ")[0].toUpperCase(), x, y);
+  ctx.letterSpacing = "0px";
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = "#8796b0";
+  ctx.font = `${10.5 * SC}px ${getVar("--sans")}`;
+  ctx.fillText(sub, x, y + 15 * SC);
+  // underline that glows on real events
+  ctx.globalAlpha = 0.25 + gl * 0.75;
+  ctx.fillStyle = AREA_COLOR[key];
+  ctx.fillRect(x, y + 22 * SC, Math.min(w, 140 * SC) * (0.4 + gl * 0.6), 2);
+  ctx.restore();
+  hitAreas.push({ key, x, y: y - 14 * SC, w: Math.min(w, 220 * SC), h: 40 * SC });
+}
+let hitAreas = [];
+function getVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n); }
+
+function drawAreas() {
+  hitAreas = [];
+  const hy = L.y0 - 12 * SC;
+  areaHeader("world", L.world.x, hy - 30 * SC, L.world.w, "Godot simulator · felix_sim");
+  areaHeader("link", L.link.x, hy - 30 * SC, L.link.w, "TCP · JSON");
+  areaHeader("perception", L.perception.x, hy - 30 * SC, L.perception.w, S.model ? `${S.model.sizes[0]} inputs` : "inputs");
+  areaHeader("policy", L.policy.x, hy - 30 * SC, L.policy.w, S.model ? `MLP ${S.model.sizes.slice(1, -1).join("-")} · tanh · ${S.model.params.length} weights` : "MLP");
+  areaHeader("actions", L.actions.x, hy - 30 * SC, L.actions.w, "forward · turn");
+  areaHeader("learning", L.learning.x, L.y2, L.learning.w, "evolution strategy · felix_agent --mode train");
+  areaHeader("tests", L.tests.x, L.y2, L.tests.w, "tests · benchmarks");
+  // separators
+  ctx.save();
+  ctx.strokeStyle = "rgba(120,170,255,0.08)";
+  ctx.setLineDash([2, 6]);
+  ctx.beginPath(); ctx.moveTo(L.x0, L.y2 - 22 * SC); ctx.lineTo(L.x1, L.y2 - 22 * SC); ctx.stroke();
+  ctx.restore();
+}
+
+function drawFileEdges() {
+  ctx.save();
+  for (const e of fileEdges) {
+    const lit = Math.max(e.a.lit || 0, e.b.lit || 0);
+    ctx.strokeStyle = lit > 0.05 ? `rgba(120,220,255,${0.08 + lit * 0.5})` : "rgba(110,150,230,0.055)";
+    ctx.lineWidth = lit > 0.05 ? 1.2 : 0.8;
+    ctx.beginPath();
+    const mx = (e.a.x + e.b.x) / 2, my = (e.a.y + e.b.y) / 2 - Math.abs(e.a.x - e.b.x) * 0.12;
+    ctx.moveTo(e.a.x, e.a.y); ctx.quadraticCurveTo(mx, my, e.b.x, e.b.y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSynapses() {
+  if (!synapses.length) return;
+  const live = S.hidden && activationsOK();
+  ctx.save();
+  ctx.lineWidth = 1;
+  for (const s of synapses) {
+    let a = 0.04 + s.n * 0.26;
+    if (live) {
+      const x = S.hidden[s.layer][s.a.i] || 0;
+      a = 0.02 + Math.min(1, Math.abs(s.w * x) / 1.2) * 0.75;
+    }
+    ctx.strokeStyle = s.w >= 0 ? `rgba(56,225,255,${a})` : `rgba(255,79,216,${a})`;
+    ctx.beginPath(); ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawNeurons() {
+  const live = S.hidden && activationsOK();
+  const last = S.model ? S.model.sizes.length - 1 : 3;
+  ctx.save();
+  for (const n of neurons) {
+    let v = null;
+    if (n.layer === 0 && S.obs && showing()) v = S.obs[n.i];
+    else if (live) v = S.hidden[n.layer][n.i];
+    const r = (n.layer === 0 ? 4.2 : n.layer === last ? 8 : 5.4) * SC;
+    let core, halo;
+    if (v != null) {
+      const m = Math.min(1, Math.abs(v));
+      const col = v >= 0 ? [56, 225, 255] : [255, 79, 216];
+      core = `rgba(${col},${0.35 + m * 0.65})`;
+      halo = `rgba(${col},${m * 0.45})`;
+      ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = 18 * m;
+    } else {
+      const b = 0.25 + 0.12 * Math.sin(T * 1.3 + n.phase);   // idle breathing: decorative
+      core = `rgba(120,140,175,${b + 0.15})`; halo = "rgba(0,0,0,0)"; ctx.shadowBlur = 0;
+    }
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(n.x, n.y, r * 2.1, 0, 7); ctx.fill();
+    ctx.fillStyle = core; ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(200,220,255,0.25)"; ctx.lineWidth = 1; ctx.stroke();
+    if (n.layer === 0) {
+      ctx.fillStyle = v != null ? "#c9d6ee" : "#6d7c98";
+      ctx.font = `${10 * SC}px ${getVar("--sans")}`; ctx.textAlign = "right";
+      ctx.fillText(n.label, n.x - 12 * SC, n.y + 3.5 * SC);
+      if (v != null) { ctx.textAlign = "left"; ctx.fillStyle = "#38e1ff"; ctx.font = `${9 * SC}px ${getVar("--mono")}`; ctx.fillText(v.toFixed(2), n.x + 9 * SC, n.y + 3 * SC); }
+    }
+    if (n === hover) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, r + 4, 0, 7); ctx.stroke(); }
+  }
+  ctx.textAlign = "left";
+  ctx.restore();
+}
+
+function drawActions() {
+  const outs = neurons.filter(n => S.model && n.layer === S.model.sizes.length - 1);
+  const x = L.actions.x + L.actions.w * 0.30, w = L.actions.w * 0.62;
+  ctx.save();
+  outs.forEach((n, i) => {
+    const v = S.act && showing() ? S.act[i] : null;
+    const y = n.y;
+    ctx.fillStyle = "#c9d6ee"; ctx.font = `600 ${12 * SC}px ${getVar("--sans")}`;
+    ctx.fillText(OUTPUT_LABELS[i] || `Output ${i}`, x, y - 14 * SC);
+    // bar from -1..1
+    ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.fillRect(x, y - 4 * SC, w, 8 * SC);
+    ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(x + w / 2 - 0.5, y - 7 * SC, 1, 14 * SC);
+    if (v != null) {
+      const c = v >= 0 ? "#38e1ff" : "#ff4fd8";
+      ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 12;
+      const x0 = x + w / 2, x1 = x + w / 2 + (w / 2) * Math.max(-1, Math.min(1, v));
+      ctx.fillRect(Math.min(x0, x1), y - 4 * SC, Math.abs(x1 - x0), 8 * SC);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = c; ctx.font = `${13 * SC}px ${getVar("--mono")}`; ctx.textAlign = "right";
+      ctx.fillText((v >= 0 ? "+" : "") + v.toFixed(2), x + w, y - 14 * SC); ctx.textAlign = "left";
+    } else {
+      ctx.fillStyle = "#4b5873"; ctx.font = `${11 * SC}px ${getVar("--mono")}`; ctx.textAlign = "right";
+      ctx.fillText("no live action", x + w, y - 14 * SC); ctx.textAlign = "left";
+    }
+    ctx.fillStyle = "#4b5873"; ctx.font = `${9 * SC}px ${getVar("--sans")}`;
+    const ends = i === 0 ? ["reverse", "ahead"] : ["left", "right"];
+    ctx.fillText(ends[0], x, y + 17 * SC); ctx.textAlign = "right"; ctx.fillText(ends[1], x + w, y + 17 * SC); ctx.textAlign = "left";
+  });
+  ctx.restore();
+}
+
+function drawRadar() {
+  // The robot's 7 rays and waypoint, straight from obs[0..8] (real), drawn top-down.
+  const cx = L.world.x + L.world.w * 0.5, cy = L.y0 + (L.yMainEnd - L.y0) * 0.36;
+  const R = Math.min(L.world.w * 0.44, (L.yMainEnd - L.y0) * 0.30);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = "rgba(120,170,255,0.12)";
+  for (let k = 1; k <= 3; k++) { ctx.beginPath(); ctx.arc(0, 0, R * k / 3, Math.PI, 2 * Math.PI); ctx.stroke(); }
+  const live = S.obs && showing();
+  const angles = [-90, -60, -30, 0, 30, 60, 90];
+  angles.forEach((deg, i) => {
+    const a = (deg - 90) * Math.PI / 180;   // 0° = straight up (ahead)
+    const d = live ? Math.max(0, Math.min(1, S.obs[i])) : 1;
+    ctx.strokeStyle = live ? (d < 0.25 ? "rgba(255,90,106,0.95)" : "rgba(56,225,255,0.85)") : "rgba(110,130,170,0.18)";
+    ctx.setLineDash(live ? [] : [3, 5]);
+    ctx.lineWidth = live ? 2 : 1;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * R * d, Math.sin(a) * R * d); ctx.stroke();
+    if (live && d < 1) { ctx.fillStyle = d < 0.25 ? "#ff5a6a" : "#38e1ff"; ctx.beginPath(); ctx.arc(Math.cos(a) * R * d, Math.sin(a) * R * d, 3, 0, 7); ctx.fill(); }
+  });
+  ctx.setLineDash([]);
+  if (live) {
+    // waypoint bearing from sin/cos (positive = right)
+    const b = Math.atan2(S.obs[7], S.obs[8]);
+    const a = b - Math.PI / 2;
+    ctx.strokeStyle = "#3dffa8"; ctx.lineWidth = 2.5; ctx.shadowColor = "#3dffa8"; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * R * 0.55, Math.sin(a) * R * 0.55); ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  // robot
+  ctx.fillStyle = live ? "#e6eefb" : "#4b5873";
+  ctx.beginPath(); ctx.moveTo(0, -9 * SC); ctx.lineTo(7 * SC, 7 * SC); ctx.lineTo(-7 * SC, 7 * SC); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = live ? "#8796b0" : "#4b5873"; ctx.font = `${9.5 * SC}px ${getVar("--sans")}`; ctx.textAlign = "center";
+  ctx.fillText(!live ? "sensors · waiting for a live drive" : S.driveLive ? "live sensors · green = waypoint" : S.mode === "demo" ? "DEMO · synthetic sensor values" : "REPLAY · recorded sensor values", 0, 24 * SC);
+  ctx.restore();
+  hitAreas.push({ key: "radar", x: cx - R, y: cy - R, w: 2 * R, h: R + 30 * SC });
+}
+
+function drawLoopArc() {
+  // action -> simulator -> observation loop
+  const gl = Math.max(glow.actions || 0, glow.world || 0);
+  const xa = L.actions.x + L.actions.w * 0.5, xw = L.world.x + L.world.w * 0.5, y = L.yMainEnd + 2 * SC;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,79,216,${0.10 + gl * 0.5})`;
+  ctx.setLineDash([4, 6]); ctx.lineDashOffset = -T * 20;
+  ctx.beginPath(); ctx.moveTo(xa, L.yMainEnd - 30 * SC); ctx.quadraticCurveTo(xa, y, (xa + xw) / 2, y); ctx.quadraticCurveTo(xw, y, xw, L.y0 + (L.yMainEnd - L.y0) * 0.66); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = `rgba(135,150,176,${0.5 + gl * 0.5})`; ctx.font = `${10 * SC}px ${getVar("--sans")}`; ctx.textAlign = "center";
+  ctx.fillText("action sent back → the simulator moves the robot for 1/20 s → new observation", (xa + xw) / 2, y - 6 * SC);
+  ctx.restore();
+}
+
+function drawFiles() {
+  ctx.save();
+  for (const f of files) {
+    f.x = f.bx + Math.sin(T * 0.5 + f.phase) * 2.5; f.y = f.by + Math.cos(T * 0.4 + f.phase) * 2;
+    const lit = f.lit || 0;
+    const col = AREA_COLOR[f.area] || "#5d6f92";
+    ctx.globalAlpha = 0.45 + lit * 0.55;
+    ctx.fillStyle = col;
+    if (lit > 0.05) { ctx.shadowColor = col; ctx.shadowBlur = 16 * lit; }
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 + lit * 0.5), 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+    const showLabel = lit > 0.05 || f === hover || f.r > 6 * SC || f.area === "link" || f.area === "policy";
+    if (showLabel) {
+      ctx.globalAlpha = 0.55 + lit * 0.45;
+      ctx.fillStyle = "#c9d6ee"; ctx.font = `${9.5 * SC}px ${getVar("--mono")}`;
+      ctx.fillText(f.name, f.x + f.r + 4, f.y + 3);
+    }
+    if (f === hover) { ctx.globalAlpha = 1; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.arc(f.x, f.y, f.r + 4, 0, 7); ctx.stroke(); }
+    f.lit = Math.max(0, lit - 0.012);
+  }
+  ctx.restore();
+}
+
+function drawLearning() {
+  // training curve from the real CSV (train goals per generation + exam points)
+  const tr = S.training;
+  const x = L.learning.x, w = L.learning.w * 0.46, y = L.y2 + 40 * SC, h = L.y3 - y - 6 * SC;
+  ctx.save();
+  ctx.strokeStyle = "rgba(120,170,255,0.10)";
+  for (let k = 0; k <= 4; k++) { ctx.beginPath(); ctx.moveTo(x, y + h * k / 4); ctx.lineTo(x + w, y + h * k / 4); ctx.stroke(); }
+  ctx.fillStyle = "#4b5873"; ctx.font = `${9 * SC}px ${getVar("--mono")}`;
+  ctx.fillText("100%", x + w + 4, y + 4); ctx.fillText("0%", x + w + 4, y + h + 3);
+  const hist = tr && tr.history ? tr.history.filter(r => r.g != null) : [];
+  if (hist.length > 1) {
+    const g0 = hist[0].g, g1 = hist[hist.length - 1].g || 1;
+    const X = g => x + (g - g0) / Math.max(1, g1 - g0) * w, Y = v => y + h - v * h;
+    ctx.strokeStyle = "rgba(155,140,255,0.9)"; ctx.lineWidth = 2; ctx.beginPath();
+    let first = true;
+    hist.forEach(r => { if (r.train == null) return; first ? ctx.moveTo(X(r.g), Y(r.train)) : ctx.lineTo(X(r.g), Y(r.train)); first = false; });
+    ctx.stroke();
+    ctx.fillStyle = "#3dffa8";
+    hist.forEach(r => { if (r.exam != null) { ctx.beginPath(); ctx.arc(X(r.g), Y(r.exam), 3.5 * SC, 0, 7); ctx.fill(); } });
+    ctx.fillStyle = "#8796b0"; ctx.font = `${9.5 * SC}px ${getVar("--sans")}`;
+    ctx.fillText(`purple: training mazes reached per generation · green: exam on never-seen mazes · ${tr.log}`, x, y + h + 14 * SC);
+    if (!tr.live) { ctx.fillStyle = "#ffbe3d"; ctx.fillText("last training log (not running now)", x, y - 6 * SC); }
+  } else {
+    ctx.fillStyle = "#4b5873"; ctx.font = `${11 * SC}px ${getVar("--sans")}`;
+    ctx.fillText("no training log found in felix/logs", x, y + h / 2);
+  }
+  ctx.restore();
+  hitAreas.push({ key: "learning", x, y, w, h });
+}
+
+function drawParticles(dt) {
+  ctx.save();
+  for (let k = particles.length - 1; k >= 0; k--) {
+    const p = particles[k];
+    p.t += p.v * dt * 60;
+    if (p.t >= 1) { particles.splice(k, 1); continue; }
+    const t = p.t, u = 1 - t;
+    const x = u * u * p.x0 + 2 * u * t * p.mx + t * t * p.x1, y = u * u * p.y0 + 2 * u * t * p.my + t * t * p.y1;
+    ctx.globalAlpha = p.real ? Math.sin(t * Math.PI) : 0.35 * Math.sin(t * Math.PI);
+    ctx.fillStyle = p.color;
+    if (p.real) { ctx.shadowColor = p.color; ctx.shadowBlur = 10; }
+    ctx.beginPath(); ctx.arc(x, y, p.size * SC, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+}
+
+function drawRings(dt) {
+  ctx.save();
+  rings = rings.filter(r => (r.t += dt) < 1.6);
+  for (const r of rings) {
+    const k = r.t / 1.6;
+    ctx.strokeStyle = r.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 3 * (1 - k) + 0.5;
+    ctx.beginPath(); ctx.arc(r.x, r.y, 20 + k * 220 * SC, 0, 7); ctx.stroke();
+    ctx.globalAlpha = (1 - k);
+    ctx.fillStyle = r.color; ctx.font = `600 ${20 * SC}px ${getVar("--sans")}`; ctx.textAlign = "center";
+    ctx.fillText(r.text, r.x, r.y - 30 * SC - k * 30 * SC);
+  }
+  ctx.restore();
+}
+
+let ambientT = 0;
+function ambient(dt) {
+  // decorative only: grey particles drifting along real connections while nothing live is happening
+  ambientT += dt;
+  const quiet = !showing();
+  if (quiet && ambientT > 0.12) {
+    ambientT = 0;
+    if (synapses.length) { const s = synapses[(Math.random() * synapses.length) | 0]; spawn(s.a.x, s.a.y, s.b.x, s.b.y, "#3a4660", false, 0.5, 1.6); }
+    if (fileEdges.length && Math.random() < 0.5) { const e = fileEdges[(Math.random() * fileEdges.length) | 0]; spawn(e.a.x, e.a.y, e.b.x, e.b.y, "#3a4660", false, 0.4, 1.4); }
+  }
+  document.getElementById("banner").classList.toggle("show", !showing() && !S.trainingLive && !S.tourFocus);
+}
+
+// ============================================================================ reacting to REAL events
+const FILE_ROLES = {
+  observe: ["sim_core.gd", "nav_field.gd", "movers.gd", "ai_protocol.gd", "ai_server.gd", "remote_env.cpp", "protocol.cpp", "net.cpp"],
+  decide: ["mlp.cpp", "mlp.h", "agents.cpp", "agents.h"],
+  learn: ["general_trainer.cpp", "general_trainer.h", "es_trainer.cpp", "episode.cpp"],
+};
+function light(role, k = 1) { files.forEach(f => { if (FILE_ROLES[role].includes(f.name)) f.lit = Math.max(f.lit || 0, k); }); }
+function linkFlow(color) {
+  // world -> link -> perception particles
+  const ys = L.y0 + (L.yMainEnd - L.y0) * 0.36;
+  const inputs = neurons.filter(n => n.layer === 0);
+  const x0 = L.world.x + L.world.w * 0.5;
+  inputs.forEach(n => { if (Math.random() < 0.45) spawn(x0, ys, n.x, n.y, color, true, 1.3, 2); });
+}
+
+function onStep(d) { handleStep(d, "live"); }
+function handleStep(d, kind) {
+  if (kind === "live") {
+    if (S.mode) { typeof stopDemo === "function" && stopDemo(true); typeof stopReplay === "function" && stopReplay(true); feed("A real drive started: demo / replay stopped.", "sys"); }
+    S.driveLive = true; S.lastStepT = performance.now();
+  }
+  S.episode = d.episode; S.step = d.step; S.epReturn = d.return; S.progress = d.progress;
+  if (Array.isArray(d.obs)) S.obs = d.obs;
+  S.act = d.action;
+  if (kind === "live") identifyModel(d.obs, d.action);
+  if (activationsOK() && S.obs && S.model && S.obs.length === S.model.sizes[0]) {
+    S.hidden = forward(S.model, S.obs);
+  } else S.hidden = null;
+  window.dispatchEvent(new CustomEvent("felix:step", { detail: { ...d, kind } }));
+  glow.world = 1; glow.link = 1; glow.perception = 1; glow.policy = 1; glow.actions = 1;
+  light("observe", 0.9); light("decide", 0.9);
+  if (Math.random() < 0.35) linkFlow("#38e1ff");
+  if (S.hidden) flowSynapses(S.hidden, 14, "#7ff3ff");
+  else {
+    // without a verified model we only show that a decision happened, not how
+    const outs = neurons.filter(n => S.model && n.layer === S.model.sizes.length - 1);
+    outs.forEach(n => spawn(n.x - 120 * SC, n.y, n.x, n.y, "#ff4fd8", true, 1.5));
+  }
+  renderMetrics();
+}
+
+function onEpisodeEnd(d, kind) {
+  const good = d.outcome === "goal";
+  const text = { goal: "GOAL REACHED", wall_hit: "WALL HIT", moving_wall: "HIT BY MOVING WALL", timeout: "TIMEOUT", truncated: "EPISODE STOPPED" }[d.outcome] || d.outcome.toUpperCase();
+  rings.push({ x: L.world.x + L.world.w * 0.5, y: L.y0 + (L.yMainEnd - L.y0) * 0.36, t: 0, color: good ? "#3dffa8" : d.outcome === "timeout" ? "#ffbe3d" : "#ff5a6a", text });
+  if (kind === "replay") { rings[rings.length - 1].text = "REPLAY · " + text; feed(`Replayed episode ${d.episode}: ${text.toLowerCase()}`, "replay"); }
+  else S.drive = d.totals || S.drive;    // the server timeline reports real episode ends
+  renderMetrics();
+}
+
+let modelTried = new Set();
+function identifyModel(obs, action) {
+  // Which model is actually driving? Run each candidate on the observation and keep the one
+  // that reproduces the agent's real action. Nothing is displayed as "verified" otherwise.
+  if (!obs || !action) return;
+  if (S.model && S.model.sizes[0] === obs.length && matches(forward(S.model, obs), action)) {
+    const out = forward(S.model, obs).at(-1);
+    const diff = Math.max(...out.map((v, i) => Math.abs(Math.max(-1, Math.min(1, v)) - action[i])));
+    S.verify.steps++; S.verify.maxDiff = Math.max(S.verify.maxDiff, diff); S.verify.lastAt = Date.now();
+    if (S.modelVerified !== true) { S.modelVerified = true; feed(`Verified: ${S.model.name} reproduces the agent's actions exactly. Neuron activity shown is the real computation.`, "sys"); renderChips(); }
+    window.dispatchEvent(new CustomEvent("felix:verify", { detail: { status: "verified", model: S.model.id, lastAt: S.verify.lastAt, steps: S.verify.steps, maxDiff: S.verify.maxDiff } }));
+    return;
+  }
+  if (S.modelVerified === true) { S.modelVerified = false; renderChips(); feed(`${S.model.name} no longer reproduces the agent's actions: neuron activity hidden.`, "bad"); }
+  window.dispatchEvent(new CustomEvent("felix:verify", { detail: { status: S.modelPinned ? "mismatch (model chosen by hand)" : "mismatch: searching model files", model: S.model && S.model.id } }));
+  if (S.modelPinned) return;
+  const cands = S.models.filter(m => m.sizes[0] === obs.length && !modelTried.has(m.id));
+  cands.forEach(m => {
+    modelTried.add(m.id);
+    fetch("/api/model?id=" + encodeURIComponent(m.id)).then(r => r.json()).then(full => {
+      if (!full.params) return;
+      if (matches(forward(full, obs), action) && S.modelVerified !== true) setModel(full, false);
+    });
+  });
+}
+
+function onGeneration(d) {
+  glow.learning = 1; glow.policy = Math.max(glow.policy || 0, 0.7);
+  light("learn", 1);
+  // learning wave: from the learning band up into the network (triggered by a real generation)
+  const src = { x: L.learning.x + L.learning.w * 0.25, y: L.y2 + 50 * SC };
+  neurons.filter(n => n.layer > 0).forEach(n => { if (Math.random() < 0.6) spawn(src.x, src.y, n.x, n.y, "#b18cff", true, 0.9, 2.2); });
+  const parts = [`Generation ${d.generation} finished`];
+  if (d.train_success != null) parts.push(`${Math.round(d.train_success * 100)} % of training mazes reached`);
+  if (d.exam_success != null) parts.push(`exam ${fmt(d.exam_success * 100, 1)} %`);
+  if (d.test_success != null) parts.push(`independent test ${fmt(d.test_success * 100, 1)} %`);
+  timelineItem({ t: Date.now() / 1000, source: "training", title: parts[0], detail: parts.slice(1).join(" · "), level: "info" });
+}
+
+// ============================================================================ HUD
+const fmt = (v, d = 0) => v == null || Number.isNaN(v) ? "—" : Number(v).toFixed(d);
+const big = v => v == null ? "—" : v >= 1e6 ? (v / 1e6).toFixed(2) + " M" : v >= 1e3 ? (v / 1e3).toFixed(1) + " k" : String(v);
+
+function renderMetrics() {
+  const m = [];
+  const dr = S.drive;
+  if (!S.driveLive && S.mode === "demo") {
+    m.push(["Demo step", S.step ?? "—", "demo", "DEMO · synthetic input"]);
+    if (S.act) m.push(["Model output", `${S.act[0] >= 0 ? "+" : ""}${S.act[0].toFixed(2)} / ${S.act[1] >= 0 ? "+" : ""}${S.act[1].toFixed(2)}`, "demo", "DEMO · forward / turn"]);
+  }
+  if (!S.driveLive && S.mode === "replay") {
+    m.push(["Replay · step", `${S.episode ?? "—"} · ${S.step ?? "—"}`, "replay", "REPLAY · recorded episode"]);
+    if (S.act) m.push(["Recorded action", `${S.act[0] >= 0 ? "+" : ""}${S.act[0].toFixed(2)} / ${S.act[1] >= 0 ? "+" : ""}${S.act[1].toFixed(2)}`, "replay", "REPLAY · forward / turn"]);
+    if (S.epReturn != null) m.push(["Reward so far", fmt(S.epReturn, 2), "replay", "REPLAY"]);
+  }
+  if (S.driveLive) {
+    m.push(["Episode · step", `${S.episode ?? "—"} · ${S.step ?? "—"}`, "drive", "live drive"]);
+    if (S.act) m.push(["Action", `${S.act[0] >= 0 ? "+" : ""}${S.act[0].toFixed(2)} / ${S.act[1] >= 0 ? "+" : ""}${S.act[1].toFixed(2)}`, "drive", "forward / turn"]);
+    m.push(["Episode reward", fmt(S.epReturn, 2), "drive", "sum of step rewards"]);
+    if (S.progress != null) m.push(["Route driven", fmt(S.progress * 100, 0) + " %", "drive", "this episode"]);
+  }
+  if (dr && dr.episodes && S.mode !== "demo") m.push(["Success rate", `${fmt(dr.success_rate * 100, 0)} %`, "drive", `${dr.goals}/${dr.episodes} goals this session`]);
+  const tr = S.training;
+  if (tr && tr.generation != null) {
+    const tag = tr.live ? "live training" : "last training log";
+    m.push(["Generation", tr.generation, "train", tag]);
+    if (tr.train_success != null) m.push(["Training mazes", fmt(tr.train_success * 100, 0) + " %", "train", "reached, last generation"]);
+    if (tr.exam_success != null) m.push(["Exam", fmt(tr.exam_success * 100, 1) + " %", "train", tr.start_exam != null ? `never-seen mazes · at start ${fmt(tr.start_exam * 100, 1)} %` : "never-seen mazes"]);
+    if (tr.test_success != null) m.push(["Independent test", fmt(tr.test_success * 100, 1) + " %", "train", "never used for decisions"]);
+    if (tr.live && tr.sims) m.push(["Sim steps/s", big(tr.sims.steps_per_s), "train", `${tr.sims.simulators} training simulators`]);
+    if (S.driveLive && m.length > 8) m.splice(m.findIndex(x => x[0] === "Sim steps/s"), 1);
+  }
+  const el = document.getElementById("metrics"), before = el.getBoundingClientRect().height;
+  el.innerHTML = m.map(([k, v, cls, src]) =>
+    `<div class="metric ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="src">${src}</div></div>`).join("");
+  if (Math.abs(el.getBoundingClientRect().height - before) > 4) layout();   // keep the drawing clear of the tiles
+}
+
+function setChip(id, text, cls) {
+  document.getElementById(id).className = "chip" + (cls ? " " + cls : "");
+  document.getElementById(id + "-t").textContent = text;
+}
+function renderChips() {
+  const dr = S.drive || {}, tr = S.training || {}, sim = dr.sim || {};
+  const sims = tr.live && tr.sims ? tr.sims.simulators : 0;
+  setChip("chip-sim",
+    sim.state === "connected" ? "Simulator · connected via relay" :
+    sim.state === "unreachable" ? `Simulator · unreachable ${sim.t ? new Date(sim.t * 1000).toLocaleTimeString() : ""}` :
+    sims ? `Simulators · ${sims} training` : "Simulator · not connected",
+    sim.state === "connected" || sims ? "live" : sim.state === "unreachable" ? "warn" : "");
+  setChip("chip-drive", S.serverDown ? "Explorer server offline" : dr.error ? "Relay · port busy" : S.driveLive ? `Relay · live · ${dr.connected} client` : dr.connected ? "Relay · client connected" : dr.listening ? "Relay · listening" : "Relay · off",
+    S.serverDown || dr.error ? "warn" : S.driveLive ? "live" : "");
+  setChip("chip-train", S.trainingLive ? (tr.generation != null ? `Training · live · gen ${tr.generation}` : "Training · live · first generation running") : "Training · offline", S.trainingLive ? "live" : "");
+  const vt = S.verify.lastAt ? new Date(S.verify.lastAt).toLocaleTimeString() : null;
+  setChip("chip-model", !S.model ? "Model · none" :
+    S.driveLive ? (S.modelVerified ? `${S.model.name} · verified ${vt}` : S.modelVerified === false ? `${S.model.name} · NOT verified` : `${S.model.name} · checking…`) :
+    S.mode === "replay" ? `${S.model.name} · ${S.replayVerified ? "verified on recording" : "not verified"}` :
+    `${S.model.name}${vt ? ` · last verified ${vt}` : " · not verified yet"}`,
+    S.driveLive ? (S.modelVerified ? "live" : "warn") : S.mode === "replay" && S.replayVerified ? "live" : "");
+  setChip("chip-mode", S.driveLive ? "Live data" : S.mode === "demo" ? "DEMO DATA" : S.mode === "replay" ? "REPLAY" : "Idle · no live data",
+    S.driveLive ? "live" : S.mode ? "warn" : "");
+  renderFresh();
+}
+function age(t) {
+  if (!t) return `<b class="none">never</b>`;
+  const a = Math.max(0, Date.now() / 1000 - t);
+  const txt = a < 60 ? a.toFixed(a < 10 ? 1 : 0) + " s" : a < 3600 ? (a / 60).toFixed(0) + " min" : (a / 3600).toFixed(1) + " h";
+  return `<b class="${a < 10 ? "ok" : a < 120 ? "stale" : "none"}">${txt}</b>`;
+}
+function renderFresh() {
+  const dr = S.drive || {}, tr = S.training || {};
+  const trT = tr.log_age_s != null && S.lastTrainingT ? S.lastTrainingT - tr.log_age_s : null;
+  document.getElementById("fresh").innerHTML =
+    `data age · drive ${age(dr.last_step_t)} · training log ${age(trT)} · system ${age(S.lastSystemT)}`;
+}
+function modeChanged() {
+  const b = document.getElementById("mode-badge");
+  b.className = S.mode || "";
+  b.textContent = S.mode === "demo" ? "DEMO DATA · synthetic inputs, not the simulator · click to stop"
+    : S.mode === "replay" ? "REPLAY · recorded real episode, not live · click to stop" : "";
+  document.getElementById("btn-demo").classList.toggle("on", S.mode === "demo");
+  document.body.classList.toggle("moded", !!S.mode);
+  renderChips(); renderMetrics(); setTimeout(layout, 30);
+}
+
+const feedItems = [];
+function feed(text, cls) {   // a note from this browser (verification, demo, replay)
+  timelineItem({ t: Date.now() / 1000, source: cls && cls.split(" ")[0] === "demo" ? "demo" : cls && cls.startsWith("replay") ? "replay" : "browser", title: text, level: cls });
+}
+function timelineItem(it) {   // server items: training / drive / system; local items: browser / demo / replay
+  const t = new Date(it.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const lv = it.level || "";
+  const cls = it.source === "demo" ? "demo" : it.source === "replay" ? "replay" : lv === "good" ? "goal" : lv === "bad" ? "bad" : it.source === "training" ? "training" : it.source === "drive" ? "drive" : "sys";
+  const srcName = { training: "training log", drive: "relay", browser: "this browser", demo: "DEMO", replay: "replay", system: "system" }[it.source] || it.source;
+  feedItems.unshift(`<div class="ev ${cls}"><span class="t">${t}</span>${esc(it.title)}<span class="src">${esc(srcName)}</span>${it.detail ? `<span class="d">${esc(it.detail)}</span>` : ""}</div>`);
+  feedItems.length = Math.min(feedItems.length, 60);
+  document.getElementById("feed-list").innerHTML = feedItems.join("");
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ============================================================================ explanation panel
+function explain(kicker, title, html) {
+  document.getElementById("explain-kicker").textContent = kicker;
+  document.getElementById("explain-title").textContent = title;
+  document.getElementById("explain-body").innerHTML = html;
+}
+const P = t => `<p>${t}</p>`;
+const CURATED = `<span class="tag curated">curated summary</span>`;
+
+function explainArea(key) {
+  if (key === "radar") key = "world";
+  const a = AREAS[key];
+  const fileList = files.filter(f => f.area === key || (key === "world" && ["perception", "reference"].includes(f.area))).map(f => f.name);
+  const keys = (AREA_SOURCES[key] || []).map(([p, sym]) => `<a class="srclink" data-src="${esc(p)}" data-sym="${esc(sym || "")}">${esc(p.split("/").pop())}${sym ? " · " + esc(sym) : ""}</a>`).join(" &nbsp; ");
+  const fileLinks = files.filter(f => f.area === key || (key === "world" && ["perception", "reference"].includes(f.area)))
+    .map(f => `<a class="srclink" data-src="${esc(f.path)}">${esc(f.name)}</a>`).join(", ");
+  explain("Area", a.title, CURATED + a.text.map(P).join("") + (keys ? P(`<span class="tag code">key source</span>${keys}`) : "") + (fileLinks ? P(`<span class="tag code">files</span>${fileLinks}`) : ""));
+}
+function explainNeuron(n) {
+  const last = S.model.sizes.length - 1;
+  let html = "";
+  if (n.layer === 0) {
+    const i = n.i;
+    const what = i <= 6 ? `Distance to the nearest wall along the ray at ${INPUT_LABELS[i].slice(4)} (0 = touching, 1 = nothing within 6 cells).`
+      : i <= 8 ? "Direction to the next waypoint on the shortest route, as a sine/cosine pair (given by the simulator's route planner)."
+      : i === 9 ? "How much of the route is still left, relative to the start (1 → 0)."
+      : i === 10 ? "Forward speed relative to the maximum (−0.5 reverse … 1)."
+      : i <= 17 ? "How fast that ray is changing: negative means something is getting closer (moving walls)."
+      : "The nearest moving wall in the robot's frame: seen flag, position ahead/right, velocity ahead/right.";
+    html = CURATED + P(what) + P(`Input #${i} of ${S.model.sizes[0]}.`);
+  } else if (n.layer === last) {
+    html = CURATED + P(n.i === 0 ? "Forward command: +1 full speed ahead, negative = reverse (half speed)." : "Turn command: negative turns left, positive turns right (up to 2.5 rad/s).");
+  } else {
+    html = CURATED + P(`Hidden neuron ${n.i + 1} of layer ${n.layer}. It adds up its weighted inputs and squashes the result with tanh to −1…1. Nobody designed what it detects; its role came out of training.`);
+  }
+  const ins = synapses.filter(s => s.b === n).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 4);
+  if (ins.length) html += P(`<span class="tag code">model file</span>Strongest incoming weights: ${ins.map(s => `${esc(s.a.label)} ${s.w >= 0 ? "+" : ""}${s.w.toFixed(2)}`).join(", ")}`);
+  const live = n.layer === 0 ? (showing() && S.obs ? S.obs[n.i] : null) : (S.hidden && activationsOK() ? S.hidden[n.layer][n.i] : null);
+  const tag = S.driveLive ? `<span class="tag real">live</span>` : S.mode === "demo" ? `<span class="tag demo">demo data</span>` : `<span class="tag curated">replay</span>`;
+  html += live != null ? P(`${tag}Current value: <b>${live.toFixed(3)}</b>`) : P(`<span class="tag deco">no live value</span>Start a drive through the relay to see real activity.`);
+  explain(n.layer === 0 ? "Input" : n.layer === last ? "Output" : "Neuron", n.label, html);
+}
+// Where to read the code for each area (opened read-only; lines are found by symbol name, so they follow code changes).
+const AREA_SOURCES = {
+  world: [["felix_sim/scripts/sim_core.gd", "step()"], ["felix_sim/scripts/nav_field.gd", "query()"], ["felix_sim/scripts/movers.gd", null]],
+  perception: [["felix_sim/scripts/sim_core.gd", "build_observation()"]],
+  link: [["felix_sim/scripts/ai_protocol.gd", "handle_line()"], ["felix/src/remote_env.cpp", null], ["felix/src/protocol.cpp", null]],
+  policy: [["felix/src/mlp.cpp", "Mlp::forward()"], ["felix/include/mlp.h", null]],
+  actions: [["felix/src/agents.cpp", "MlpAgent::act()"]],
+  learning: [["felix/src/general_trainer.cpp", null], ["felix/include/es_trainer.h", null], ["felix/train_general.sh", null]],
+  tests: [["felix_sim/tests/moving_benchmark.gd", null], ["felix_sim/tests/run_tests.gd", null]],
+  control: [["felix/src/cli.cpp", null], ["felix/src/main.cpp", null]],
+  reference: [["felix_sim/scripts/scripted_policy.gd", null]],
+};
+function explainFile(f) {
+  const nb = fileEdges.filter(e => e.a === f || e.b === f).map(e => (e.a === f ? e.b : e.a).name);
+  let html = f.doc ? `<span class="tag code">the file's own header comment</span><pre>${esc(f.doc)}</pre>` : "";
+  html += P(`<span class="tag code">${S.code.source === "graphify" && f.lang !== "gd" ? "Graphify graph" : "parsed from source"}</span>${f.symbols} symbols · area: ${esc((AREAS[f.area] || { title: f.area }).title)}`);
+  if (nb.length) html += P(`Connected to: ${fileEdges.filter(e => e.a === f || e.b === f).slice(0, 14).map(e => { const o = e.a === f ? e.b : e.a; return `<a class="srclink" data-src="${esc(o.path)}">${esc(o.name)}</a>`; }).join(", ")}${nb.length > 14 ? ` (+${nb.length - 14})` : ""}`);
+  html += P(`<a class="srclink" data-src="${esc(f.path)}">Open the source (read-only) →</a>`);
+  explain("Source file", f.path, html);
+  openSource(f.path);
+}
+function welcome() {
+  explain("How to read this", "F.E.L.I.X. Neural Explorer",
+    CURATED + P("Left to right: the simulator measures the world, sends a few numbers over TCP, the neural network turns them into two commands, and the commands drive the robot. Underneath: how the network learns.") +
+    P(`<span class="tag code">real structure</span>The network shows the real weights of the model file. Small dots are the real source files (from Graphify's code graph and the GDScript preloads), linked where the code links them.`) +
+    P(`<span class="tag real">real events</span>Bright motion, numbers and the event list only move when FELIX sends real telemetry.`) +
+    P(`<span class="tag deco">decoration</span>Grey drifting particles and the soft breathing of grey neurons are idle animation. They carry no data.`) +
+    P(`<span class="tag demo">demo data</span>The Demo button feeds synthetic inputs through the real model. It is always labelled DEMO and never recorded as evidence.`) +
+    P("Click any area, neuron or file for an explanation or its source code. Keys: 1 System · 2 Network 3D · 3 Evidence · T tour · P presentation."));
+}
+
+// ============================================================================ interaction
+cv.addEventListener("mousemove", e => {
+  hover = pick(e.clientX, e.clientY);
+  cv.style.cursor = hover ? "pointer" : "default";
+});
+cv.addEventListener("click", e => {
+  const h = pick(e.clientX, e.clientY);
+  if (!h) { const a = hitAreas.find(r => e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h); if (a) explainArea(a.key); return; }
+  if (h.layer !== undefined) explainNeuron(h); else explainFile(h);
+});
+function pick(x, y) {
+  let best = null, bd = 14 * SC;
+  for (const n of neurons) { const d = Math.hypot(n.x - x, n.y - y); if (d < bd) { bd = d; best = n; } }
+  for (const f of files) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } }
+  return best;
+}
+function togglePresent(noFullscreen) {
+  const on = !document.body.classList.contains("present");
+  document.body.classList.toggle("present", on);
+  document.documentElement.style.setProperty("--s", on ? Math.max(1.15, Math.min(1.6, window.innerWidth / 1500)).toFixed(2) : "1");
+  if (on && !noFullscreen && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  setTimeout(resize, 120);
+}
+document.getElementById("btn-present").onclick = () => togglePresent();
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input, select, textarea")) return;
+  if (e.key === "p" || e.key === "P") togglePresent();
+  if (e.key === "t" || e.key === "T") document.getElementById("btn-tour").click();
+  if (e.key === "1") setView("system"); if (e.key === "2") setView("net"); if (e.key === "3") setView("evidence");
+  if (e.key === "Escape" && !document.getElementById("source").classList.contains("open")) welcome();
+});
+function setView(v) {
+  if (S.view === v) return;
+  S.view = v;
+  document.body.dataset.view = v;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.view === v));
+  if (v === "system") { welcome(); setTimeout(resize, 20); }
+  window.dispatchEvent(new CustomEvent("felix:view", { detail: v }));
+  if (typeof placeSpot === "function") placeSpot();
+}
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => setView(t.dataset.view));
+// The screen rectangle of an area (used by the guided tour spotlight)
+function areaRect(key) {
+  const pad = 14 * SC, top = L.y0 - 60 * SC;
+  const r = {
+    world: [L.world.x, top, L.world.w, L.yMainEnd - top], link: [L.link.x, top, L.link.w, L.yMainEnd - top],
+    perception: [L.perception.x, top, L.perception.w + 10 * SC, L.yMainEnd - top], policy: [L.policy.x, top, L.policy.w, L.yMainEnd - top],
+    actions: [L.actions.x, top, L.actions.w, L.yMainEnd - top], learning: [L.learning.x, L.y2 - 16 * SC, L.learning.w, L.y3 - L.y2 + 30 * SC],
+  }[key];
+  return r ? { x: r[0] - pad, y: r[1] - pad, w: r[2] + 2 * pad, h: r[3] + 2 * pad } : null;
+}
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("present") && !presentFromUrl) togglePresent(); });
+const presentFromUrl = /[?&]present\b/.test(location.search);
+window.addEventListener("resize", resize);
+document.getElementById("chip-model").onclick = () => S.model && explain("Model", S.model.name,
+  P(`<span class="tag code">model file</span>${esc(S.model.path)} · layers ${S.model.sizes.join("-")} · ${S.model.params.length} weights · ${S.model.activation}`) +
+  P(S.modelVerified ? `<span class="tag real">verified</span>Running this model on the live observation gives exactly the action the agent sent, so the neuron activity shown is the real computation.`
+    : S.modelVerified === false ? `<span class="tag deco">not verified</span>This model does not reproduce the live driver's actions, so hidden-layer activity is not shown.`
+    : `Weights are real. Activity is only drawn once a live drive confirms this is the model that is driving.`));
+document.getElementById("chip-train").onclick = () => explainArea("learning");
+document.getElementById("chip-drive").onclick = () => explain("Live drive", "Drive relay",
+  P("A pass-through relay sits between felix_agent and the simulator. It forwards every byte unchanged and reports what it sees: observations, actions, rewards, episode ends.") +
+  P(`State: ${S.drive && S.drive.listening ? "listening" : "not listening"}${S.drive && S.drive.error ? " · " + esc(S.drive.error) : ""}. See tools/explorer/README.md for the command.`));
+document.getElementById("chip-sim").onclick = () => explain("Status", "Simulator",
+  P("The Explorer never probes the simulator itself (the simulator accepts one client). It reports what the relay saw when felix_agent connected through it, and how many training simulators are writing status lines."));
+document.getElementById("chip-mode").onclick = () => explain("Status", "What the moving data is",
+  P(`<span class="tag real">live</span>from FELIX through the relay, now.`) + P(`<span class="tag curated">replay</span>a recorded real episode played back.`) +
+  P(`<span class="tag demo">demo data</span>synthetic inputs made in this browser, run through the real model.`) + P(`<span class="tag deco">idle</span>nothing is being shown; grey motion is decoration.`));
+document.getElementById("model-pick").onchange = e => {
+  fetch("/api/model?id=" + encodeURIComponent(e.target.value)).then(r => r.json()).then(m => { if (m.params) setModel(m, true); });
+};
+
+function setModel(m, pinned) {
+  S.model = m; S.modelPinned = pinned; S.modelVerified = null; S.hidden = null;
+  document.getElementById("model-pick").value = m.id;
+  buildNetwork(); renderChips();
+  window.dispatchEvent(new CustomEvent("felix:model", { detail: m }));
+}
+function renderModelPick() {
+  document.getElementById("model-pick").innerHTML = S.models.map(m => `<option value="${esc(m.id)}">${esc(m.name)} · ${m.sizes.join("-")}</option>`).join("");
+  if (S.model) document.getElementById("model-pick").value = S.model.id;
+  window.dispatchEvent(new CustomEvent("felix:models"));
+}
+
+// ============================================================================ startup + live connection
+async function start() {
+  if (presentFromUrl) togglePresent(true);   // big labels without needing a click (fullscreen still needs P or the browser's own)
+  resize(); welcome(); requestAnimationFrame(draw);
+  const [models, code, state] = await Promise.all([
+    fetch("/api/models").then(r => r.json()), fetch("/api/code").then(r => r.json()), fetch("/api/state").then(r => r.json())]);
+  S.models = models; S.code = code;
+  S.lastTrainingT = Date.now() / 1000;
+  renderModelPick();
+  applyState(state);
+  // default model: the one being trained if training is live, otherwise the static general model
+  let pickName = "felix_general.txt";
+  const mm = S.training && S.training.live && S.training.process && S.training.process.match(/--model\s+(\S+)/);
+  if (mm) pickName = mm[1].split("/").pop();
+  const pickM = models.find(m => m.group === "models" && m.name === pickName) || models[0];
+  if (pickM) {
+    const m = await fetch("/api/model?id=" + encodeURIComponent(pickM.id)).then(r => r.json());
+    if (m.params) setModel(m, false);
+  }
+  placeFiles();
+  const past = await fetch("/api/timeline").then(r => r.json()).catch(() => []);
+  past.slice(-40).forEach(timelineItem);
+  feed(`Explorer started · ${code.files.length} source files, ${code.edges.length} links (${code.source === "graphify" ? "Graphify graph + GDScript preloads" : "GDScript preloads only; run graphify for C++"})`, "sys");
+  connect();
+  if (typeof evInit === "function") evInit();
+  setInterval(renderFresh, 1000);
+  setInterval(pollState, 5000);
+  setInterval(checkModelFile, 15000);
+}
+function applyState(st) {
+  S.serverDown = false;
+  S.training = st.training; S.drive = st.drive;
+  if (st.training) S.lastTrainingT = st.training.checked_at || Date.now() / 1000;
+  if (st.system_t) S.lastSystemT = st.system_t;
+  S.trainingLive = !!(st.training && st.training.live);
+  if (!(st.drive && st.drive.live) && performance.now() - S.lastStepT > 4000) { S.driveLive = false; }
+  renderChips(); renderMetrics();
+}
+function pollState() { fetch("/api/state").then(r => r.json()).then(applyState).catch(() => serverDown()); }
+function serverDown() {
+  S.driveLive = false; S.trainingLive = false; S.serverDown = true;
+  renderChips();
+}
+async function checkModelFile() {
+  if (!S.model) return;
+  const list = await fetch("/api/models").then(r => r.json()).catch(() => null);
+  if (!list) return;
+  const grew = list.length !== S.models.length;
+  S.models = list;
+  if (grew) renderModelPick();
+  const cur = list.find(m => m.id === S.model.id);
+  if (cur && cur.mtime !== S.model.mtime) {
+    const m = await fetch("/api/model?id=" + encodeURIComponent(cur.id)).then(r => r.json());
+    if (!m.params) return;
+    const wasVerified = S.modelVerified;
+    setModel(m, S.modelPinned);   // the server timeline announces the file change
+    glow.policy = 1; glow.learning = 1;
+    if (wasVerified) S.modelVerified = null;
+  }
+}
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = msg => {
+    const ev = JSON.parse(msg.data), d = ev.data;
+    window.dispatchEvent(new CustomEvent("felix:event", { detail: ev }));
+    switch (ev.kind) {
+      case "timeline": timelineItem(d); break;
+      case "system": S.lastSystemT = d.t; break;
+      case "step": onStep(d); break;
+      case "episode_start": S.episode = d.episode; S.epReturn = 0; S.step = 0; if (d.obs) S.obs = d.obs; renderMetrics(); break;
+      case "episode_end": onEpisodeEnd(d); break;
+      case "hello": S.obsSize = d.obs_size; modelTried = new Set(); S.modelVerified = null;
+        timelineItem({ t: ev.t, source: "drive", title: `felix_agent says hello: ${d.obs_size} inputs, ${d.control_hz} decisions per second`, level: "info" }); break;
+      case "drive_connected": pollState(); break;
+      case "drive_disconnected": pollState(); setTimeout(() => { if (performance.now() - S.lastStepT > 3000) { S.driveLive = false; renderChips(); renderMetrics(); } }, 3500); break;
+      case "drive_error": pollState(); break;
+      case "generation": onGeneration(d); break;
+      case "training_status": {
+        S.training = d; S.trainingLive = !!d.live; S.lastTrainingT = d.checked_at || Date.now() / 1000;
+        renderChips(); renderMetrics(); break;
+      }
+    }
+  };
+  es.onerror = () => serverDown();
+  es.onopen = () => pollState();
+}
+setInterval(() => { if (S.driveLive && performance.now() - S.lastStepT > 4000) { S.driveLive = false; S.hidden = null; renderChips(); renderMetrics(); } }, 1000);
+document.body.dataset.view = "system";
+</script>
+<script src="/js/source.js"></script>
+<script src="/js/net3d.js"></script>
+<script src="/js/evidence.js"></script>
+<script src="/js/modes.js"></script>
+<script>
+start();
+</script>
+</body>
+</html>
