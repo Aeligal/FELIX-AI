@@ -2,6 +2,7 @@
 ##   (no options)        watch a scripted match from above; keys 1-6 = look through that robot's camera, 0 = overview
 ##   --model PATH        F.E.L.I.X. drives all six robots (like main.gd)
 ##   --capture N --out DIR [--seed S]   make N camera frames with ground-truth labels for the camera model
+##   --camera-profile F  every camera is the one in JSON file F (camera_spec.load_profile); capture also randomises lighting
 ##   --bench             time the six cameras (render + read back) at the current resolution and quit
 extends Node3D
 
@@ -28,6 +29,9 @@ func _ready() -> void:
 	if args.has("--seed"):
 		seed_ = int(args[args.find("--seed") + 1])
 	rng.seed = seed_
+	if args.has("--camera-profile") and not Spec.load_profile(args[args.find("--camera-profile") + 1]):
+		get_tree().quit(1)
+		return
 	_new_match()
 	world = Field3D.new()
 	add_child(world)
@@ -154,9 +158,13 @@ func _scatter() -> void:
 
 
 func _render_cameras() -> Array:
-	for vp in world.viewports:
-		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	RenderingServer.force_draw(false)      # draw now, whether or not the (hidden) window is being presented
+	# The laptop's software renderer (Basic Render Driver, D3D12) hands back the PREVIOUS picture after one draw: draw twice there.
+	for k in (2 if OS.get_name() == "Windows" else 1):
+		for vp in world.viewports:
+			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		RenderingServer.force_draw(false)      # draw now, whether or not the (hidden) window is being presented
+		if OS.get_name() == "Windows":
+			await RenderingServer.frame_post_draw
 	var imgs: Array = []
 	for vp in world.viewports:
 		imgs.append(vp.get_texture().get_image())
@@ -186,6 +194,8 @@ func _capture(n: int, out: String) -> void:
 	while done < n:
 		if shot % 4 == 0:
 			_scatter()
+			if args.has("--camera-profile"):
+				world.randomize_lighting(rng)
 			_step(rng.randi_range(5, 60))   # let velocities and balls move, drivers react
 		else:
 			_step(rng.randi_range(10, 40))

@@ -65,9 +65,32 @@ def targets(objs, flip=False, ox=0, oy=0, cw=W, ch=H):
     return hm, reg, mask, rmask
 
 
+def webcam_look(img):
+    """Random USB-webcam degradations on a uint8 RGB crop: gamma, saturation, motion or focus blur, MJPEG compression."""
+    f = img.astype(np.float32) / 255.0
+    f = f ** np.random.uniform(0.7, 1.5)                                                   # exposure curve
+    grey = f.mean(axis=2, keepdims=True)
+    f = grey + (f - grey) * np.random.uniform(0.6, 1.3)                                    # saturation
+    img = np.clip(f * 255.0, 0, 255).astype(np.uint8)
+    r = np.random.rand()
+    if r < 0.3:                                                                            # motion blur (robot turning / driving)
+        k = np.random.randint(3, 10)
+        ker = np.zeros((k, k), np.float32)
+        ker[k // 2, :] = 1.0 / k
+        ker = cv2.warpAffine(ker, cv2.getRotationMatrix2D((k / 2 - 0.5, k / 2 - 0.5), np.random.uniform(0, 180), 1.0), (k, k))
+        img = cv2.filter2D(img, -1, ker / max(ker.sum(), 1e-6))
+    elif r < 0.5:                                                                          # focus blur
+        img = cv2.GaussianBlur(img, (0, 0), np.random.uniform(0.5, 1.5))
+    if np.random.rand() < 0.8:                                                             # MJPEG artefacts
+        ok, enc = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, int(np.random.randint(30, 90))])
+        img = cv2.imdecode(enc, cv2.IMREAD_UNCHANGED)
+    return np.ascontiguousarray(img)
+
+
 class Frames(torch.utils.data.Dataset):
-    def __init__(self, folder, idx=None, augment=False):
+    def __init__(self, folder, idx=None, augment=False, webcam=False):
         self.folder = folder
+        self.webcam = webcam   # extra USB-webcam look (MJPEG stream): blur, JPEG artefacts, gamma, saturation
         self._x = None      # opened on first use, inside the worker (a memmap cannot be pickled to Windows worker processes)
         self._lab = None
         self.idx = np.arange(len(self.lab)) if idx is None else np.asarray(idx)
@@ -124,5 +147,7 @@ class Frames(torch.utils.data.Dataset):
             img = img * np.random.uniform(0.9, 1.1, 3)                                         # colour balance
             img = img + np.random.randn(*img.shape) * np.random.uniform(0, 6)                 # sensor noise
             img = np.clip(img, 0, 255).astype(np.uint8)
+            if self.webcam:
+                img = webcam_look(img)
         hm, reg, mask, rmask = targets(self.lab[i]["objects"], flip, ox, oy, cw, ch)
         return torch.from_numpy(np.ascontiguousarray(img)), torch.from_numpy(hm), torch.from_numpy(reg), torch.from_numpy(mask), torch.from_numpy(rmask)

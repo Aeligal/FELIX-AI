@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--workers", type=int, default=2); ap.add_argument("--bs", type=int, default=32)
     ap.add_argument("--lr", type=float, default=2e-3); ap.add_argument("--resume", action="store_true")
     ap.add_argument("--init", default=""); ap.add_argument("--val", type=int, default=600); ap.add_argument("--width", type=float, default=1.0)
+    ap.add_argument("--webcam", action="store_true", help="extra USB-webcam augmentation")
     a = ap.parse_args()
     if a.threads:
         torch.set_num_threads(a.threads)
@@ -45,7 +46,7 @@ def main():
     rs = np.random.RandomState(0)
     perm = rs.permutation(n)
     val_idx, tr_idx = perm[:a.val], perm[a.val:]
-    tr = Frames(a.data, tr_idx, augment=True)
+    tr = Frames(a.data, tr_idx, augment=True, webcam=a.webcam)
     va = Frames(a.data, val_idx)
     dl = torch.utils.data.DataLoader(tr, batch_size=a.bs, shuffle=True, num_workers=a.workers, drop_last=True, persistent_workers=a.workers > 0)
     net = CamNet(a.width)

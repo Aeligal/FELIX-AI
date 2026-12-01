@@ -22,6 +22,8 @@ var tags: Array = []                     # {id, pos: Vector3 (x, y, h), normal: 
 var _fuel_mm: MultiMesh
 var _hub_mats := {}
 var _unseen := Transform3D(Basis(), Vector3(0, -50, 0))
+var light_env: Environment
+var sun: DirectionalLight3D
 
 
 func _v3(p: Vector2, h := 0.0) -> Vector3:
@@ -58,6 +60,7 @@ func build(game_core, with_cameras := true) -> void:
 	core = game_core
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
+	light_env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.05, 0.05, 0.07)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -65,7 +68,7 @@ func build(game_core, with_cameras := true) -> void:
 	e.ambient_light_energy = 0.8
 	env.environment = e
 	add_child(env)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-60, 30, 0)
 	sun.light_energy = 0.7
 	add_child(sun)
@@ -199,6 +202,14 @@ func _tag(t: Dictionary) -> void:
 	add_child(q)
 
 
+## Random venue lighting (training a team camera): gyms and pits are darker, brighter or tinted compared with the default.
+func randomize_lighting(rng: RandomNumberGenerator) -> void:
+	light_env.ambient_light_energy = rng.randf_range(0.35, 1.3)
+	light_env.ambient_light_color = Color(0.75, 0.75, 0.8).lerp(Color(rng.randf_range(0.6, 1.0), rng.randf_range(0.6, 1.0), rng.randf_range(0.6, 1.0)), 0.4)
+	sun.light_energy = rng.randf_range(0.2, 1.4)
+	sun.rotation_degrees = Vector3(rng.randf_range(-85, -30), rng.randf_range(-180, 180), 0)
+
+
 ## Moves everything to the state of the core.
 func sync_state() -> void:
 	for i in core.robots.size():
@@ -209,7 +220,7 @@ func sync_state() -> void:
 		if i < cameras.size():
 			var cp := Spec.pose(r)
 			var from := Vector3(cp.pos.x, Spec.MOUNT_HEIGHT, cp.pos.y)
-			var f := Vector3(cos(r.heading) * cos(Spec.PITCH), -sin(Spec.PITCH), sin(r.heading) * cos(Spec.PITCH))
+			var f := Vector3(cos(cp.yaw) * cos(Spec.PITCH), -sin(Spec.PITCH), sin(cp.yaw) * cos(Spec.PITCH))
 			cameras[i].look_at_from_position(from, from + f, Vector3.UP)
 	var fu = core.fuel
 	for i in fu.n:

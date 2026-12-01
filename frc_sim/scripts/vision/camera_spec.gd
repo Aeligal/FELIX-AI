@@ -7,19 +7,40 @@ const Rules = preload("res://scripts/rules.gd")
 
 const W := 320                          # rendered frame (a Limelight 3G streams 640x480; 320x240 keeps six cameras cheap)
 const H := 240
-const HFOV := deg_to_rad(91.2)          # Limelight 3G-like wide lens
-const FOCAL := (W / 2.0) / tan(HFOV / 2.0)   # px
-const MOUNT_FORWARD := 0.30             # m ahead of the robot centre (its own body is hidden from its own camera)
-const MOUNT_HEIGHT := 0.42              # m above the carpet
-const PITCH := deg_to_rad(12.0)         # looks down this much (sees balls at the intake)
-const MAX_RANGE := 9.0                  # m: farther than this nothing is reported
-const BALL_RANGE := 6.0
+# Default: Limelight-style front camera. load_profile() switches every camera to another one (static vars, not consts).
+static var HFOV := deg_to_rad(91.2)     # Limelight 3G-like wide lens
+static var FOCAL := (W / 2.0) / tan(HFOV / 2.0)   # px
+static var MOUNT_FORWARD := 0.30        # m ahead of the robot centre (its own body is hidden from its own camera)
+static var MOUNT_SIDE := 0.0            # m to the CAMERA's right of the robot's centre line
+static var MOUNT_YAW := 0.0             # rad: 0 = looks forward, PI = looks out of the robot's back
+static var MOUNT_HEIGHT := 0.42         # m above the carpet
+static var PITCH := deg_to_rad(12.0)    # looks down this much (sees balls at the intake)
+static var MAX_RANGE := 9.0             # m: farther than this nothing is reported
+static var BALL_RANGE := 6.0
 const LATENCY := 0.04                   # s: capture + pipeline latency a Limelight adds (used by the emulator)
+
+
+## Replaces the default camera with one described in a JSON file (keys: focal_px, mount_forward, mount_side,
+## mount_yaw_deg, mount_height, pitch_deg; any missing key keeps its value). Used for a team's own robot camera.
+static func load_profile(path: String) -> bool:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(d) != TYPE_DICTIONARY:
+		printerr("camera profile: cannot read ", path)
+		return false
+	FOCAL = float(d.get("focal_px", FOCAL))
+	HFOV = 2.0 * atan((W / 2.0) / FOCAL)
+	MOUNT_FORWARD = float(d.get("mount_forward", MOUNT_FORWARD))
+	MOUNT_SIDE = float(d.get("mount_side", MOUNT_SIDE))
+	MOUNT_YAW = deg_to_rad(float(d.get("mount_yaw_deg", rad_to_deg(MOUNT_YAW))))
+	MOUNT_HEIGHT = float(d.get("mount_height", MOUNT_HEIGHT))
+	PITCH = deg_to_rad(float(d.get("pitch_deg", rad_to_deg(PITCH))))
+	return true
 
 
 ## Camera pose for a robot: {"pos": Vector2, "h": float, "yaw": float}.
 static func pose(r) -> Dictionary:
-	return {"pos": r.pos + r.forward_dir() * MOUNT_FORWARD, "h": MOUNT_HEIGHT, "yaw": r.heading}
+	var yaw: float = r.heading + MOUNT_YAW
+	return {"pos": r.pos + r.forward_dir() * MOUNT_FORWARD + Vector2(-sin(yaw), cos(yaw)) * MOUNT_SIDE, "h": MOUNT_HEIGHT, "yaw": yaw}
 
 
 ## Field point (x, y, h) -> Vector3(u, v, depth) in pixels (depth <= 0.05: behind the camera).
