@@ -14,17 +14,22 @@ def main():
     ap.add_argument("--width", type=float, default=1.5); ap.add_argument("--val", type=int, default=600)
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
     ap.add_argument("--webcam", action="store_true"); ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--gpu-aug", action="store_true", help="brightness / colour / noise on the GPU (CPU-poor machines: Colab)")
+    ap.add_argument("--amp", action="store_true", help="float16 mixed precision (CUDA)")
     a = ap.parse_args()
     dev = torch.device(a.device)
     n = len(Frames(a.data))
     perm = np.random.RandomState(0).permutation(n)
     kw = dict(targets_fn=v2.targets, is_robot=v2.is_robot)
-    tr = Frames(a.data, perm[a.val:], augment=True, webcam=a.webcam, **kw)
+    tr = Frames(a.data, perm[a.val:], augment=True, webcam=a.webcam, photometric=not a.gpu_aug, **kw)
     va = Frames(a.data, perm[:a.val], **kw)
     dl = torch.utils.data.DataLoader(tr, batch_size=a.bs, shuffle=True, num_workers=a.workers, drop_last=True,
-                                     persistent_workers=a.workers > 0)
+                                     persistent_workers=a.workers > 0, pin_memory=dev.type == "cuda")
     net = v2.CamNetV2(a.width).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
+    amp = a.amp and dev.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
+    torch.backends.cudnn.benchmark = True
     best, epoch, spent = -1.0, 0, 0.0
     state = a.out + ".state"
     if a.resume and os.path.exists(state):
@@ -40,16 +45,19 @@ def main():
             frac = min((time.time() - t_start) / total, 1.0)
             for g in opt.param_groups:
                 g["lr"] = a.lr * (0.5 * (1 + np.cos(np.pi * frac)) * 0.97 + 0.03) * min(1.0, (epoch * len(dl) + k + 1) / 200)
-            img, *tg = [b.to(dev) for b in batch]
-            loss, _ = v2.loss_fn(net(preprocess(img)), *tg)
-            opt.zero_grad(); loss.backward(); opt.step()
+            img, *tg = [b.to(dev, non_blocking=True) for b in batch]
+            if a.gpu_aug:
+                img = v2.gpu_photometric(img)
+            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=amp):
+                out = net(preprocess(img))
+            loss, _ = v2.loss_fn(tuple(o.float() for o in out), *tg)
+            opt.zero_grad(set_to_none=True)
+            scaler.scale(loss).backward(); scaler.step(opt); scaler.update()
             tl += loss.item(); k += 1
             if time.time() - t_start > total:
                 break
         epoch += 1
-        net_cpu = net.to("cpu")
-        rep = v2.evaluate(net_cpu, va)
-        net.to(dev)
+        rep = v2.evaluate(net, va)
         cls = " ".join(f"{c} {v['f1']:.2f}" for c, v in rep["classes"].items() if v["n"])
         print(f"epoch {epoch}  loss {tl / max(k, 1):.3f}  {time.time() - t0:.0f}s | held-out F1 {rep['f1']:.3f} ({cls}) "
               f"hue err {rep['hue_deg']:.0f}deg size err {rep['size_pct']:.0f}% range err {rep['range_pct']:.0f}%", flush=True)

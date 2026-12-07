@@ -76,6 +76,17 @@ def targets(objs, flip=False, ox=0, oy=0, cw=W, ch=H):
     return hm, reg, mask, rmask, imask
 
 
+def gpu_photometric(img):
+    """Frames' brightness / contrast / colour balance / sensor noise, per image, on the device (uint8 NHWC in and out):
+    the same random ranges as data.py, for when the CPU cannot keep up with the GPU (Colab has 2 cores)."""
+    n, dev = img.shape[0], img.device
+    x = img.float()
+    x = x * torch.empty(n, 1, 1, 1, device=dev).uniform_(0.75, 1.25) + torch.empty(n, 1, 1, 1, device=dev).uniform_(-20, 20)
+    x = x * torch.empty(n, 1, 1, 3, device=dev).uniform_(0.9, 1.1)
+    x = x + torch.randn_like(x) * torch.empty(n, 1, 1, 1, device=dev).uniform_(0, 6)
+    return x.clamp_(0, 255).to(torch.uint8)
+
+
 def focal(pred, gt):
     p = pred.sigmoid().clamp(1e-4, 1 - 1e-4)
     pos = gt.eq(1).float()
@@ -154,7 +165,8 @@ def evaluate(net, ds, thr=0.3, bs=64, limit=None):
     n = len(ds) if limit is None else min(limit, len(ds))
     for s in range(0, n, bs):
         batch = [ds[k] for k in range(s, min(n, s + bs))]
-        dets = decode(net(preprocess(torch.stack([b[0] for b in batch]))), thr)
+        dev = next(net.parameters()).device
+        dets = decode(tuple(o.float().cpu() for o in net(preprocess(torch.stack([b[0] for b in batch]).to(dev)))), thr)
         for k, dl in enumerate(dets):
             objs = ds.lab[ds.idx[s + k]]["objects"]
             pairs, used = match(dl, objs)

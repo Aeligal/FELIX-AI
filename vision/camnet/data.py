@@ -88,7 +88,7 @@ def webcam_look(img):
 
 
 class Frames(torch.utils.data.Dataset):
-    def __init__(self, folder, idx=None, augment=False, webcam=False, targets_fn=None, is_robot=None):
+    def __init__(self, folder, idx=None, augment=False, webcam=False, targets_fn=None, is_robot=None, photometric=True):
         self.folder = folder
         self.targets_fn = targets_fn or targets                    # v2 (camnet/v2.py) passes its own
         self.is_robot = is_robot or (lambda o: o["cls"] > 0)
@@ -97,6 +97,7 @@ class Frames(torch.utils.data.Dataset):
         self._lab = None
         self.idx = np.arange(len(self.lab)) if idx is None else np.asarray(idx)
         self.augment = augment
+        self.photometric = photometric   # False: brightness / colour / noise done on the GPU (camnet.v2.gpu_photometric)
 
     @property
     def x(self):
@@ -144,6 +145,7 @@ class Frames(torch.utils.data.Dataset):
                 ox = np.random.randint(0, (W - cw) // 8 + 1) * 8
                 oy = np.random.randint(0, (H - ch) // 8 + 1) * 8
             img = img[oy:oy + ch, ox:ox + cw]
+        if self.augment and self.photometric:
             img = img.astype(np.float32)
             img = img * np.random.uniform(0.75, 1.25) + np.random.uniform(-20, 20)           # contrast / brightness
             img = img * np.random.uniform(0.9, 1.1, 3)                                         # colour balance
