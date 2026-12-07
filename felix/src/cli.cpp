@@ -7,6 +7,16 @@ namespace rl {
 
 void printUsage() {
   std::printf(
+      "\n"
+      "  F.E.L.I.X.  Field Exploration and Locomotion Intelligence Experiment\n"
+      "  FRC Team 4091 DRIFT - still in development\n"
+      "\n"
+      "  Quick start (start a simulator first: godot --path felix_sim -- --ai --realtime):\n"
+      "    felix_agent --mode play --episodes 5          watch the shipped model drive\n"
+      "    felix_agent --mode test --model M.txt         the independent test of a model\n"
+      "    felix_agent --mode ppo --init models/felix.txt --model models/mine.txt --minutes 30\n"
+      "  The model file decides the observation size and the actions; --obs / --actions only override it.\n"
+      "\n"
       "usage: felix_agent --mode random|scripted|play|train|ppo|frc|exam|test|sweep|fingerprint [options]\n"
       "  --host H         address of the PC running the simulator (default 127.0.0.1)\n"
       "  --port P         TCP port (default 9090)\n"

@@ -416,14 +416,21 @@ int run(Options o) {
   if (o.actions == 0 && (o.mode == "play" || o.mode == "exam" || o.mode == "sweep" || o.mode == "test")) {
     Mlp probe;  // a model with 3 outputs strafes: ask the simulator for [forward, turn, strafe]
     std::string err;
-    if (Mlp::load(o.model, probe, err) && probe.outputSize() == 3) o.actions = 3;
+    if (Mlp::load(o.model, probe, err)) o.actions = probe.outputSize() == 3 ? 3 : 2;
+  }
+  if (o.actions == 0 && (o.mode == "ppo" || o.mode == "train") && !o.init.empty()) {
+    Mlp probe;  // training from --init: keep that model's actions
+    std::string err;
+    if (Mlp::load(o.init, probe, err)) o.actions = probe.outputSize() == 3 ? 3 : 2;
   }
   if (o.obs == 0) {
     Mlp probe;
     std::string err;
     if ((o.mode == "play" || o.mode == "exam" || o.mode == "sweep" || o.mode == "test") && Mlp::load(o.model, probe, err) &&
-        (probe.inputSize() == 18 || probe.inputSize() == 23 || probe.inputSize() == 58 || probe.inputSize() == 112))
-      o.obs = probe.inputSize() == 112 ? 5 : probe.inputSize() == 58 ? 4 : probe.inputSize() == 23 ? 3 : 2;
+        (probe.inputSize() == 11 || probe.inputSize() == 18 || probe.inputSize() == 23 || probe.inputSize() == 58 ||
+         probe.inputSize() == 112))
+      o.obs = probe.inputSize() == 112 ? 5 : probe.inputSize() == 58 ? 4 : probe.inputSize() == 23 ? 3
+            : probe.inputSize() == 18 ? 2 : 1;
     else if (o.mode == "train" && o.moving)
       o.obs = 2;
     else if (o.mode == "ppo") {

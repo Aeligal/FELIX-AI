@@ -119,7 +119,7 @@ Some of the team's recognitions:
 - Woodie Flowers Finalist Award (2017, 2018), *FIRST* Dean's List Finalist (2018, 2024)
 - Team Spirit Award and *FIRST* Leadership Award Finalist (2026)
 
-🌐 **[teamdrift.org](https://teamdrift.org)** · 📊 [Team 4091 on The Blue Alliance](https://www.thebluealliance.com/team/4091)
+🌐 **[drift4091.com](https://drift4091.com/)** · 📊 [Team 4091 on The Blue Alliance](https://www.thebluealliance.com/team/4091)
 
 If F.E.L.I.X. helps your team, tell us! Supporting DRIFT through the website keeps projects like this going.
 

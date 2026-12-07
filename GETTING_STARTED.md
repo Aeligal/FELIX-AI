@@ -11,6 +11,20 @@
 | **CMake 3.13+ and a C++17 compiler** | building `felix_agent` (only to train or run the C++ AI) | macOS: `xcode-select --install` + `brew install cmake` · Linux: `sudo apt install build-essential cmake` · Windows: [MinGW-w64](https://www.mingw-w64.org/) + [CMake](https://cmake.org/download/) |
 | Python 3.11+ with numpy, opencv, torch | only the camera model in `vision/` | `pip install numpy opencv-python torch` |
 
+### Installing the build tools, step by step
+
+**Windows** (PowerShell):
+
+1. Install [Git](https://git-scm.com/download/win), [CMake](https://cmake.org/download/) (tick *Add CMake to the
+   PATH*) and Godot 4.7 (unzip it anywhere).
+2. Install the compiler: `winget install BrechtSanders.WinLibs.POSIX.UCRT` (MinGW-w64), or download it from
+   [winlibs.com](https://winlibs.com/) and add its `mingw64\bin` folder to the PATH.
+3. Open a **new** PowerShell and check: `cmake --version` and `g++ --version` must both print a version.
+
+**macOS:** `xcode-select --install`, then [Homebrew](https://brew.sh/) and `brew install cmake`.
+
+**Linux (Debian / Ubuntu):** `sudo apt install build-essential cmake git`.
+
 Then download F.E.L.I.X.: **Code → Download ZIP** on GitHub, or
 
 ```bash
@@ -23,6 +37,12 @@ In every command, `godot` means your Godot program. Make it a short name once:
 - **macOS:** `alias godot=/Applications/Godot.app/Contents/MacOS/Godot`
 - **Linux:** put the downloaded `Godot_v4.7...` file on your `PATH` as `godot`
 - **Windows (PowerShell):** `Set-Alias godot C:\path\to\Godot_v4.7-stable_win64_console.exe`
+
+Or let the setup script do it: it finds Godot, builds the AI and adds the short names `godot` and `felix`
+(= `felix/build/felix_agent`) to your shell for good:
+
+- **macOS / Linux:** `./setup.sh`
+- **Windows (PowerShell):** `powershell -ExecutionPolicy Bypass -File setup.ps1`
 
 Run all commands from the `FELIX-AI` folder unless a step says `cd felix`.
 
@@ -59,6 +79,9 @@ cmake -S . -B build
 cmake --build build -j
 ctest --test-dir build --output-on-failure     # all tests should pass
 ```
+
+The 7 tests need no Godot and take about 30 seconds. If one fails, open an issue with the output of
+`ctest --test-dir build --output-on-failure`.
 
 Windows (MinGW): `cmake -S . -B build_win -G "MinGW Makefiles"` then `cmake --build build_win -j`.
 
@@ -113,4 +136,4 @@ Explorer (open `tools/explorer/index.html` in a browser): [tools/explorer/README
 
 ## Help and feedback
 
-Open an [issue](../../issues). F.E.L.I.X. is built by FRC Team 4091 DRIFT — [teamdrift.org](https://teamdrift.org).
+Open an [issue](../../issues). F.E.L.I.X. is built by FRC Team 4091 DRIFT — [drift4091.com](https://drift4091.com/).

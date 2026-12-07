@@ -58,7 +58,8 @@ static void testErrors() {
     CHECK(l.listenOn("127.0.0.1", 0, err));
     deadPort = l.port();
   }
-  std::string e = errorOf([&] { RemoteEnvironment env("127.0.0.1", deadPort, 2000); });
+  // 6 s: Windows retries a refused connection for about 2 s before it reports it (2 s timed out there).
+  std::string e = errorOf([&] { RemoteEnvironment env("127.0.0.1", deadPort, 6000); });
   std::printf("refused -> %s\n", e.c_str());
   CHECK(contains(e, "refused"));
 

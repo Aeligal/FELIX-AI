@@ -44,6 +44,30 @@ var can_climb := true
 var driver = null                # Mlp (driver_obs.gd -> forward, strafe, turn), or null = the coded steering drives
 
 
+## FELIX_DRIVER_RECORD=FILE: DAgger inside real matches. While the net drives, the coded steering's command for the
+## same state is written as the label (driver_demos.gd line format), every 2nd tick.
+static var _rec: FileAccess = null
+static var _rec_n := 0
+func _record(core, o: PackedFloat32Array, teacher: Dictionary) -> void:
+	if _rec == null:
+		var path := OS.get_environment("FELIX_DRIVER_RECORD")
+		if path == "":
+			return
+		_rec = FileAccess.open(path, FileAccess.READ_WRITE) if FileAccess.file_exists(path) else FileAccess.open(path, FileAccess.WRITE)
+		_rec.seek_end()
+	if int(round(core.t / core.DT)) % 2 != 0:
+		return
+	var line := PackedStringArray()
+	for v in o:
+		line.append("%.4f" % v)
+	for v in [teacher.forward, teacher.strafe, teacher.turn]:
+		line.append("%.4f" % clampf(v, -1.0, 1.0))
+	_rec.store_line(" ".join(line))
+	_rec_n += 1
+	if _rec_n % 500 == 0:
+		_rec.flush()
+
+
 ## Driver net (stage 4 of the driver plan): the coded skills still pick the goal and plan the A* route; the net
 ## turns goal + next waypoint + face point into the wheel command instead of the coded steering.
 func _drive_with_net(core, r, face: Vector2, out: Dictionary) -> void:
@@ -55,6 +79,7 @@ func _drive_with_net(core, r, face: Vector2, out: Dictionary) -> void:
 	var o := DriverObs.build(r, nav._goal, wp, face, core.field.robot_obstacles(r.height), core.robots,
 		Vector2(Rules.FIELD_LENGTH, Rules.FIELD_WIDTH))
 	var y: PackedFloat32Array = driver.forward(o)
+	_record(core, o, out)
 	out.forward = y[0]
 	out.strafe = y[1]
 	out.turn = y[2]

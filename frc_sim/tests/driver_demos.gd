@@ -18,6 +18,9 @@ const Field = preload("res://scripts/field.gd")
 const MAX_GOAL_S := 25.0
 const REACH := 0.2
 const RECORD_EVERY := 2          # ticks (50 Hz) between recorded samples
+const AIM := deg_to_rad(4.0)     # robot.gd aim_tolerance: the fixed shooter fires only this well aimed
+const STOP_SPEED := 0.25         # robot.gd shoot_max_speed
+const DWELL_TICKS := 25          # after reaching: keep holding (and recording) 0.5 s, so it learns to stay put
 const FIELD := Vector2(Rules.FIELD_LENGTH, Rules.FIELD_WIDTH)
 
 var rng := RandomNumberGenerator.new()      # robot 0: specs, goals, who drives
@@ -124,6 +127,7 @@ func _episode(seed: int, goals_n: int, net, beta: float, out: FileAccess) -> voi
 		n_goals += 1
 		var tick := 0
 		var reached := false
+		var dwell := 0
 		while tick * core.DT < MAX_GOAL_S:
 			var cmds: Array = []
 			cmds.resize(core.robots.size())
@@ -153,13 +157,17 @@ func _episode(seed: int, goals_n: int, net, beta: float, out: FileAccess) -> voi
 			tick += 1
 			if _touching(r0):
 				contact_ticks += 1
-			var aligned: bool = face == Vector2.INF or absf(angle_difference(r0.heading, (face - r0.pos).angle())) < 0.25
-			if r0.pos.distance_to(goal) < REACH and r0.vel.length() < 0.3 and aligned:
+			# Reached = what a fixed shooter needs to fire: aimed within 4 deg and nearly stopped.
+			var aligned: bool = face == Vector2.INF or absf(angle_difference(r0.heading, (face - r0.pos).angle())) < AIM
+			if not reached and r0.pos.distance_to(goal) < REACH and r0.vel.length() < STOP_SPEED and aligned:
 				reached = true
-				break
-		if reached:
-			n_reached += 1
-			sum_time += tick * core.DT
+				n_reached += 1
+				sum_time += tick * core.DT
+				dwell = DWELL_TICKS
+			if reached:
+				dwell -= 1
+				if dwell <= 0:
+					break
 
 
 func _other(i: int) -> Dictionary:
