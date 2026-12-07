@@ -18,6 +18,7 @@ extends RefCounted
 const Rules = preload("res://scripts/rules.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")
 const Fuel = preload("res://scripts/fuel.gd")
+const DriverObs = preload("res://scripts/driver_obs.gd")
 
 enum { COLLECT, SCORE, CLIMB, DEFEND, HERD, REFILL }
 const NAMES := ["collect", "score", "climb", "defend", "herd", "refill"]
@@ -40,6 +41,23 @@ var _cell_cache := {}            # neutral_only -> [time, cell]: ball cells are 
 
 
 var can_climb := true
+var driver = null                # Mlp (driver_obs.gd -> forward, strafe, turn), or null = the coded steering drives
+
+
+## Driver net (stage 4 of the driver plan): the coded skills still pick the goal and plan the A* route; the net
+## turns goal + next waypoint + face point into the wheel command instead of the coded steering.
+func _drive_with_net(core, r, face: Vector2, out: Dictionary) -> void:
+	var wp: Vector2 = nav._goal
+	for p in nav._path:
+		if p.distance_to(r.pos) > 0.8:
+			wp = p
+			break
+	var o := DriverObs.build(r, nav._goal, wp, face, core.field.robot_obstacles(r.height), core.robots,
+		Vector2(Rules.FIELD_LENGTH, Rules.FIELD_WIDTH))
+	var y: PackedFloat32Array = driver.forward(o)
+	out.forward = y[0]
+	out.strafe = y[1]
+	out.turn = y[2]
 
 func setup(core, robot_index: int) -> void:
 	index = robot_index
@@ -148,6 +166,8 @@ func command(core, obs) -> Dictionary:
 				nav._set_goal(op.get_center() + Vector2(s * (r.half_size + 0.15), 0.0), "refill-outpost")
 				face = op.get_center()
 	out = nav._steer(core, r, face, out)
+	if driver != null and nav._goal != Vector2.INF:
+		_drive_with_net(core, r, face, out)
 	out.shoot = can_shoot and r.held.size() > 0
 	if out.intake and core.fresh_ball_ahead(r):
 		out.intake = false   # G408: never catch FUEL a HUB just released

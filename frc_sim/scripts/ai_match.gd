@@ -45,6 +45,7 @@ func handle(line: String) -> String:
 				fo.reset(core, i)
 				var p := FelixPilot.new()
 				p.setup(core, i)
+				p.driver = _driver_net()
 				fo.pilot = p
 				obs.append(fo)
 				pilots.append(p)
@@ -113,6 +114,22 @@ func _apply_realism(seed: int, felix_list: Array) -> void:
 				core.robots[i].apply_skill(1.0, rr, ff)
 		else:
 			core.robots[i].apply_skill(clampf(rr.randfn(0.6, 0.35), 0.05, 1.0), rr)
+
+
+## FELIX_DRIVER=path/to/driver.txt (environment): F.E.L.I.X.'s robots drive with that driver net (felix_pilot.gd).
+static var _driver_cache := {}
+static func _driver_net():
+	var path := OS.get_environment("FELIX_DRIVER")
+	if path == "":
+		return null
+	if not _driver_cache.has(path):
+		var m = load("res://scripts/mlp.gd").new()
+		var err: String = m.load_file(path)
+		if err != "":
+			push_error(err)
+			m = null
+		_driver_cache[path] = m
+	return _driver_cache[path]
 
 
 func _observe() -> Array:
