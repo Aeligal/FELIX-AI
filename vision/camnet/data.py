@@ -88,8 +88,10 @@ def webcam_look(img):
 
 
 class Frames(torch.utils.data.Dataset):
-    def __init__(self, folder, idx=None, augment=False, webcam=False):
+    def __init__(self, folder, idx=None, augment=False, webcam=False, targets_fn=None, is_robot=None):
         self.folder = folder
+        self.targets_fn = targets_fn or targets                    # v2 (camnet/v2.py) passes its own
+        self.is_robot = is_robot or (lambda o: o["cls"] > 0)
         self.webcam = webcam   # extra USB-webcam look (MJPEG stream): blur, JPEG artefacts, gamma, saturation
         self._x = None      # opened on first use, inside the worker (a memmap cannot be pickled to Windows worker processes)
         self._lab = None
@@ -130,7 +132,7 @@ class Frames(torch.utils.data.Dataset):
             # a 192x144 crop, centred on a random robot 60% of the time (robots are the rare class), else anywhere
             cw, ch = 192, 144
             objs = self.lab[i]["objects"]
-            rob = [o for o in objs if o["cls"] > 0]
+            rob = [o for o in objs if self.is_robot(o)]
             if rob and np.random.rand() < 0.6:
                 o = rob[np.random.randint(len(rob))]
                 bx = (o["box"][0] + o["box"][2]) / 2
@@ -149,5 +151,5 @@ class Frames(torch.utils.data.Dataset):
             img = np.clip(img, 0, 255).astype(np.uint8)
             if self.webcam:
                 img = webcam_look(img)
-        hm, reg, mask, rmask = targets(self.lab[i]["objects"], flip, ox, oy, cw, ch)
-        return torch.from_numpy(np.ascontiguousarray(img)), torch.from_numpy(hm), torch.from_numpy(reg), torch.from_numpy(mask), torch.from_numpy(rmask)
+        t = self.targets_fn(self.lab[i]["objects"], flip, ox, oy, cw, ch)
+        return (torch.from_numpy(np.ascontiguousarray(img)),) + tuple(torch.from_numpy(a) for a in t)

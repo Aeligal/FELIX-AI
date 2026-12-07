@@ -1,0 +1,65 @@
+"""Train camera model v2 (camnet/v2.py):  python -m camnet.train_v2 DATA_DIR OUT.pt [--minutes M] [--device mps] [--resume]
+DATA_DIR = a pack (pack_data.py) of frames labelled by labels_v2.gd. Saves OUT.pt whenever the held-out mean F1 improves."""
+import argparse, json, os, time, numpy as np, torch
+from .model import preprocess
+from .data import Frames
+from . import v2
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("data"); ap.add_argument("out")
+    ap.add_argument("--minutes", type=float, default=60); ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--bs", type=int, default=32); ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--width", type=float, default=1.5); ap.add_argument("--val", type=int, default=600)
+    ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
+    ap.add_argument("--webcam", action="store_true"); ap.add_argument("--resume", action="store_true")
+    a = ap.parse_args()
+    dev = torch.device(a.device)
+    n = len(Frames(a.data))
+    perm = np.random.RandomState(0).permutation(n)
+    kw = dict(targets_fn=v2.targets, is_robot=v2.is_robot)
+    tr = Frames(a.data, perm[a.val:], augment=True, webcam=a.webcam, **kw)
+    va = Frames(a.data, perm[:a.val], **kw)
+    dl = torch.utils.data.DataLoader(tr, batch_size=a.bs, shuffle=True, num_workers=a.workers, drop_last=True,
+                                     persistent_workers=a.workers > 0)
+    net = v2.CamNetV2(a.width).to(dev)
+    opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
+    best, epoch, spent = -1.0, 0, 0.0
+    state = a.out + ".state"
+    if a.resume and os.path.exists(state):
+        st = torch.load(state, map_location=dev, weights_only=False)
+        net.load_state_dict(st["net"]); opt.load_state_dict(st["opt"]); best, epoch, spent = st["best"], st["epoch"], st["spent"]
+        print(f"resumed at epoch {epoch}, best {best:.3f}")
+    t_start, total = time.time() - spent, a.minutes * 60
+    print(f"{n} frames ({len(tr)} train, {len(va)} held out), {sum(p.numel() for p in net.parameters())} parameters, device {dev}", flush=True)
+    while time.time() - t_start < total:
+        net.train()
+        tl, k, t0 = 0.0, 0, time.time()
+        for batch in dl:
+            frac = min((time.time() - t_start) / total, 1.0)
+            for g in opt.param_groups:
+                g["lr"] = a.lr * (0.5 * (1 + np.cos(np.pi * frac)) * 0.97 + 0.03) * min(1.0, (epoch * len(dl) + k + 1) / 200)
+            img, *tg = [b.to(dev) for b in batch]
+            loss, _ = v2.loss_fn(net(preprocess(img)), *tg)
+            opt.zero_grad(); loss.backward(); opt.step()
+            tl += loss.item(); k += 1
+            if time.time() - t_start > total:
+                break
+        epoch += 1
+        net_cpu = net.to("cpu")
+        rep = v2.evaluate(net_cpu, va)
+        net.to(dev)
+        cls = " ".join(f"{c} {v['f1']:.2f}" for c, v in rep["classes"].items() if v["n"])
+        print(f"epoch {epoch}  loss {tl / max(k, 1):.3f}  {time.time() - t0:.0f}s | held-out F1 {rep['f1']:.3f} ({cls}) "
+              f"hue err {rep['hue_deg']:.0f}deg size err {rep['size_pct']:.0f}% range err {rep['range_pct']:.0f}%", flush=True)
+        if rep["f1"] > best:
+            best = rep["f1"]
+            torch.save({"net": net.state_dict(), "width": a.width, "arch": "v2", "classes": v2.CLASSES, "report": rep, "epoch": epoch}, a.out)
+            json.dump(rep, open(a.out + ".report.json", "w"), indent=1)
+        torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "best": best, "epoch": epoch, "spent": time.time() - t_start}, state)
+    print("done, best held-out mean F1", best)
+
+
+if __name__ == "__main__":
+    main()
