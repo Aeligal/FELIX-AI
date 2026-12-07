@@ -33,6 +33,8 @@ fleet/agent*.json
 fleet/token.txt
 fleet/state.json
 fleet/agent.log
+fleet/paused.json
+fleet/limits.json
 
 # public repo: ship the FRC champion
 !felix/models/frc_champion.txt

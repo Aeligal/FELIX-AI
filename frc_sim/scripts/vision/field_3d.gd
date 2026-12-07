@@ -210,6 +210,62 @@ func randomize_lighting(rng: RandomNumberGenerator) -> void:
 	sun.rotation_degrees = Vector3(rng.randf_range(-85, -30), rng.randf_range(-180, 180), 0)
 
 
+## Camera v2 items (labels_v2.gd format): one mesh per item, replacing the previous set. Finish (roughness, metal) is random
+## per item from `rng`; colour, size, place and yaw come from the item itself, so pictures and labels agree.
+var _items_root: Node3D
+
+
+func set_items(items: Array, rng: RandomNumberGenerator) -> void:
+	if _items_root != null:
+		_items_root.free()
+	_items_root = Node3D.new()
+	add_child(_items_root)
+	for it in items:
+		var s: float = it.size
+		var mi := MeshInstance3D.new()
+		var lift := 0.0                      # mesh centre above the item's bottom
+		match int(it.shape):
+			0:
+				var m := SphereMesh.new()
+				m.radius = s / 2.0
+				m.height = s
+				mi.mesh = m
+				lift = s / 2.0
+			1:
+				var m := CylinderMesh.new()
+				m.top_radius = 0.0
+				m.bottom_radius = s / 2.0
+				m.height = 1.2 * s
+				mi.mesh = m
+				lift = 0.6 * s
+			2:
+				var m := BoxMesh.new()
+				m.size = Vector3(s, s, s)
+				mi.mesh = m
+				lift = s / 2.0
+			3:
+				var m := TorusMesh.new()
+				m.outer_radius = s / 2.0
+				m.inner_radius = 0.3 * s     # tube 0.2 s thick, lying flat
+				mi.mesh = m
+				lift = 0.1 * s
+			4:
+				var m := CylinderMesh.new()
+				m.top_radius = 0.18 * s
+				m.bottom_radius = 0.18 * s
+				m.height = s
+				mi.mesh = m
+				lift = 0.18 * s
+		var mat := _mat(it.color, rng.randf_range(0.25, 0.95))
+		mat.metallic = rng.randf_range(0.0, 0.5) if rng.randf() < 0.3 else 0.0
+		mi.material_override = mat
+		mi.position = Vector3(it.pos.x, it.z + lift, it.pos.y)
+		mi.rotation.y = -it.yaw
+		if int(it.shape) == 4:
+			mi.rotate_object_local(Vector3.FORWARD, PI / 2.0)   # cylinder axis (Y) -> lying along the item's yaw
+		_items_root.add_child(mi)
+
+
 ## Moves everything to the state of the core.
 func sync_state() -> void:
 	for i in core.robots.size():

@@ -3,6 +3,8 @@
 ##   --model PATH        F.E.L.I.X. drives all six robots (like main.gd)
 ##   --capture N --out DIR [--seed S]   make N camera frames with ground-truth labels for the camera model
 ##   --camera-profile F  every camera is the one in JSON file F (camera_spec.load_profile); capture also randomises lighting
+##   --v2                capture for camera model v2: random common items (5 shapes, any colour and size) are scattered too,
+##                       labels from labels_v2.gd (shape + colour + size); lighting is randomised
 ##   --bench             time the six cameras (render + read back) at the current resolution and quit
 extends Node3D
 
@@ -11,6 +13,7 @@ const GameCore = preload("res://scripts/game_core.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")
 const Field3D = preload("res://scripts/vision/field_3d.gd")
 const Labels = preload("res://scripts/vision/labels.gd")
+const LabelsV2 = preload("res://scripts/vision/labels_v2.gd")
 const Spec = preload("res://scripts/vision/camera_spec.gd")
 const Field = preload("res://scripts/field.gd")
 
@@ -22,6 +25,7 @@ var seed_ := 1
 var view_cam: Camera3D
 var look_through := -1
 var rng := RandomNumberGenerator.new()
+var items: Array = []                    # camera v2 items in the field now (labels_v2.gd format)
 
 
 func _ready() -> void:
@@ -157,14 +161,56 @@ func _scatter() -> void:
 		r.vel = Vector2.from_angle(rng.randf_range(-PI, PI)) * rng.randf_range(0.0, 3.5)
 
 
+## Camera v2: 6-20 random items, most of them in front of some robot's camera (so frames show them), the rest anywhere.
+## Sizes cover FRC game pieces (balls 0.15-0.25 m, cones, cubes, rings, pipes) and other objects; colours are any hue,
+## plus greys / whites / blacks. Items sit on the floor, outside field structures.
+const ITEM_SIZES := [Vector2(0.08, 0.45), Vector2(0.15, 0.4), Vector2(0.12, 0.45), Vector2(0.2, 0.45), Vector2(0.25, 1.0)]
+
+
+func _scatter_items() -> void:
+	items = []
+	var obst: Array[Rect2] = core.field.robot_obstacles(0.1)
+	for k in rng.randi_range(6, 20):
+		var shape := rng.randi_range(0, 4)
+		var size := rng.randf_range(ITEM_SIZES[shape].x, ITEM_SIZES[shape].y)
+		var p: Vector2
+		if rng.randf() < 0.75:
+			var cam := Spec.pose(core.robots[rng.randi_range(0, core.robots.size() - 1)])   # in that camera's view
+			p = cam.pos + Vector2.from_angle(cam.yaw + rng.randf_range(-0.45, 0.45)) * rng.randf_range(0.5, 6.0)
+		else:
+			p = Vector2(rng.randf_range(0.3, Rules.FIELD_LENGTH - 0.3), rng.randf_range(0.3, Rules.FIELD_WIDTH - 0.3))
+		p = Field.push_out(p, size * 0.6, obst)[0]
+		if p.x < 0.2 or p.y < 0.2 or p.x > Rules.FIELD_LENGTH - 0.2 or p.y > Rules.FIELD_WIDTH - 0.2:
+			continue
+		var col: Color
+		if rng.randf() < 0.2:
+			col = Color.from_hsv(0.0, rng.randf_range(0.0, 0.12), rng.randf_range(0.1, 0.95))   # grey, white, black
+		else:
+			col = Color.from_hsv(rng.randf(), rng.randf_range(0.35, 1.0), rng.randf_range(0.35, 1.0))
+		items.append({"shape": shape, "pos": p, "z": 0.0, "size": size, "color": col, "yaw": rng.randf_range(-PI, PI)})
+
+
+## Items a robot drove onto are moved out of the picture (robots do not push items in the simulation).
+func _items_clear_of_robots() -> Array:
+	var out: Array = []
+	for it in items:
+		var ok := true
+		for r in core.robots:
+			if r.pos.distance_to(it.pos) < r.radius() + it.size * 0.6:
+				ok = false
+		if ok:
+			out.append(it)
+	return out
+
+
 func _render_cameras() -> Array:
 	# The laptop's software renderer (Basic Render Driver, D3D12) hands back the PREVIOUS picture after one draw: draw twice there.
-	for k in (2 if OS.get_name() == "Windows" else 1):
+	# macOS too since Godot 4.7: without waiting for the draw to finish, the read-back is empty (frames of floor only).
+	for k in 2:
 		for vp in world.viewports:
 			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		RenderingServer.force_draw(false)      # draw now, whether or not the (hidden) window is being presented
-		if OS.get_name() == "Windows":
-			await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
 	var imgs: Array = []
 	for vp in world.viewports:
 		imgs.append(vp.get_texture().get_image())
@@ -187,6 +233,7 @@ func _is_blank(img: Image) -> bool:
 
 
 func _capture(n: int, out: String) -> void:
+	var v2: bool = args.has("--v2")
 	DirAccess.make_dir_recursive_absolute(out)
 	var f := FileAccess.open(out.path_join("labels.jsonl"), FileAccess.WRITE)
 	var done := 0
@@ -194,16 +241,21 @@ func _capture(n: int, out: String) -> void:
 	while done < n:
 		if shot % 4 == 0:
 			_scatter()
-			if args.has("--camera-profile"):
+			if args.has("--camera-profile") or v2:
 				world.randomize_lighting(rng)
+			if v2:
+				_scatter_items()
 			_step(rng.randi_range(5, 60))   # let velocities and balls move, drivers react
 		else:
 			_step(rng.randi_range(10, 40))
 		shot += 1
 		world.sync_state()
+		var shown: Array = _items_clear_of_robots() if v2 else []
+		if v2:
+			world.set_items(shown, rng)
 		var imgs: Array = await _render_cameras()
 		for i in imgs.size():
-			var tr: Dictionary = Labels.frame_truth(core, i)
+			var tr: Dictionary = LabelsV2.frame_truth(core, i, shown) if v2 else Labels.frame_truth(core, i)
 			if tr.objects.is_empty() and tr.tags.is_empty() and rng.randf() > 0.1:
 				continue
 			if _is_blank(imgs[i]):

@@ -47,7 +47,14 @@ First v2 model: about 1-1.5 weeks.
 check: `tests/labels_v2_test.gd`, 0 failed), `vision/camnet/v2.py` (CamNetV2 w=1.5, 0.49 M parameters, targets, loss,
 decode, per-class evaluation; `python -m camnet.v2` round-trip selftest ok), `vision/camnet/train_v2.py` (Mac GPU / MPS;
 smoke run on 400 converted v1 frames: loss 8.8 -> 3.3 in 4 min, no detections yet - far too little data, as expected).
-Next: step 2, the procedural item spawner in the 3D field.
+Correction: that smoke run used `data/cap26`, which is blank frames (see gen_data.sh), so its "no detections" says nothing.
+
+**Status 2026-12-07 evening: step 2 done, steps 3-4 running on the Mac.** `field_3d.gd set_items` draws the 5 shapes
+(random colour, roughness, some metal); `main3d.gd --capture N --v2` scatters 6-20 items per scene (75% inside a
+camera's view, 20% grey/white/black), randomises lighting, labels with labels_v2 (about 1.4 items per frame, plus the
+game's balls and robots). Mac rendering fixed: since Godot 4.7 the read-back needs `await frame_post_draw` (frames were
+floor only), and a covered window renders at ~1 frame per few s, so captures use a small always-on-top window
+(~48 frames/s). `vision/train_v2_mac.sh`: 5 x 10k frames -> pack -> train_v2 600 min on MPS (log: vision/logs/train_v2.out).
 
 ## Measures (nothing counts until measured)
 Per class: precision / recall / F1 on synthetic held-out frames AND on real frames, recall by distance bin, colour and
