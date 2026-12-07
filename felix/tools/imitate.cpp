@@ -1,6 +1,6 @@
 // felix_imitate: trains a model to copy recorded teacher actions.
 //   felix_imitate --data a.txt [--data b.txt ...] --init models/felix_moving.txt --out models/felix_moving.txt
-//                 [--epochs 30] [--lr 0.001] [--obs 18]
+//                 [--epochs 30] [--lr 0.001] [--obs 18] [--act 2]
 //   or, for a new network instead of --init:  --hidden 64,64 [--seed 1]
 // The data files come from felix_sim/tests/imitation_data.gd.
 #include <cstdio>
@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
   std::vector<std::string> files;
   std::string init, out;
   rl::ImitationConfig cfg;
-  int obs = 18;
+  int obs = 18, act = 2;
   std::vector<int> hidden;
   unsigned seed = 1;
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -25,6 +25,7 @@ int main(int argc, char** argv) {
     else if (a == "--epochs") cfg.epochs = std::atoi(v.c_str());
     else if (a == "--lr") cfg.learningRate = static_cast<float>(std::atof(v.c_str()));
     else if (a == "--obs") obs = std::atoi(v.c_str());
+    else if (a == "--act") act = std::atoi(v.c_str());
     else if (a == "--seed") seed = static_cast<unsigned>(std::atoi(v.c_str()));
     else if (a == "--hidden") {
       size_t start = 0;
@@ -48,7 +49,7 @@ int main(int argc, char** argv) {
   std::vector<rl::Demo> data;
   std::string err;
   for (const std::string& f : files)
-    if (!rl::loadDemos(f, obs, 2, data, err)) {
+    if (!rl::loadDemos(f, obs, act, data, err)) {
       std::fprintf(stderr, "error: %s\n", err.c_str());
       return 1;
     }
@@ -56,7 +57,7 @@ int main(int argc, char** argv) {
   if (!hidden.empty()) {
     std::vector<int> sizes = {obs};
     sizes.insert(sizes.end(), hidden.begin(), hidden.end());
-    sizes.push_back(2);
+    sizes.push_back(act);
     net = rl::Mlp(sizes);
     net.initRandom(seed);
   } else if (!rl::Mlp::load(init, net, err)) {
