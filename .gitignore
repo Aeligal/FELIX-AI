@@ -29,6 +29,10 @@ __pycache__/
 vision/emulator_calib_new.json
 felix/models/mac/
 .tba_key
+fleet/agent*.json
+fleet/token.txt
+fleet/state.json
+fleet/agent.log
 
 # public repo: ship the FRC champion
 !felix/models/frc_champion.txt

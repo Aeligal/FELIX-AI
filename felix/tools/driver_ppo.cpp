@@ -134,6 +134,8 @@ int main(int argc, char** argv) {
   const std::string logPath = sarg(argc, argv, "--log", "");
   const float gamma = 0.99f, lam = 0.95f, clip = 0.2f, targetKl = 0.015f, rewardScale = 0.3f;
   const int epochs = 6, minibatch = 512, criticWarmup = 3;
+  // Threads for the PPO update (default: all hardware threads; the Godot worlds are idle while it runs).
+  const size_t threads = static_cast<size_t>(std::max(1.0, arg(argc, argv, "--threads", std::max(1u, std::thread::hardware_concurrency()))));
 
   Mlp start;
   std::string err;
@@ -163,10 +165,11 @@ int main(int argc, char** argv) {
   auto validate = [&](const DenseNet& pol) {
     std::vector<Stats> per(worlds.size());
     std::vector<std::thread> th;
+    std::atomic<int> next{0};  // a free server takes the next world: no server waits while another runs its third
     for (size_t e = 0; e < worlds.size(); ++e)
       th.emplace_back([&, e] {
         World& w = worlds[e];
-        for (size_t k = e; k < 40; k += worlds.size()) {
+        for (int k; (k = next++) < 40;) {
           w.reset(9000 + static_cast<long long>(k));
           for (;;) {
             std::vector<float> a = pol.forward(w.obs);
@@ -196,8 +199,10 @@ int main(int argc, char** argv) {
   std::fflush(stdout);
 
   long long totalSteps = 0;
+  double tRoll = 0, tUpd = 0, tVal = 0;  // seconds spent collecting, updating, validating (since the last report)
   for (int it = 1; it <= maxIters && secs() < minutes * 60; ++it) {
     // ---- Collect T decisions per world, then GAE.
+    double tc = secs();
     std::vector<std::vector<Sample>> batches(worlds.size());
     std::vector<Stats> per(worlds.size());
     std::vector<std::thread> th;
@@ -244,7 +249,14 @@ int main(int argc, char** argv) {
       train.add(per[e]);
     }
     totalSteps += static_cast<long long>(data.size());
-    for (Sample& s : data) s.teacher = teacher.forward(s.obs);
+    tRoll += secs() - tc;
+    tc = secs();
+    {
+      std::vector<std::thread> pool;
+      for (size_t p = 0; p < threads; ++p)
+        pool.emplace_back([&, p] { for (size_t k = p; k < data.size(); k += threads) data[k].teacher = teacher.forward(data[k].obs); });
+      for (std::thread& t : pool) t.join();
+    }
 
     // ---- PPO update (clipped objective + anchor to the start model), critic regression.
     const bool policyToo = it > criticWarmup;
@@ -257,7 +269,6 @@ int main(int argc, char** argv) {
     std::vector<size_t> idx(data.size());
     std::iota(idx.begin(), idx.end(), size_t(0));
     Rng shuffle(seed * 31u + static_cast<unsigned>(it));
-    std::vector<std::vector<float>> acts;
     double kl = 0;
     for (int ep = 0; ep < epochs; ++ep) {
       for (size_t i = idx.size(); i > 1; --i) std::swap(idx[i - 1], idx[shuffle.next() % i]);
@@ -265,30 +276,50 @@ int main(int argc, char** argv) {
       for (size_t b0 = 0; b0 < idx.size(); b0 += minibatch) {
         size_t b1 = std::min(idx.size(), b0 + minibatch);
         const float B = static_cast<float>(b1 - b0);
-        std::vector<float> gPol(nPol + kAct, 0.0f), gNet(nPol, 0.0f), gVal(st.value.params.size(), 0.0f);
-        for (size_t k = b0; k < b1; ++k) {
-          const Sample& d = data[idx[k]];
-          if (policyToo) {
-            std::vector<float> mu = st.policy.forward(d.obs, &acts);
-            float lp = gaussianLogp(d.action, mu, st.logStd);
-            float ratio = std::exp(lp - d.logp);
-            klSum += d.logp - lp;
-            const float A = static_cast<float>((d.adv - mean) / sd);
-            float surr1 = ratio * A, surr2 = std::max(1 - clip, std::min(1 + clip, ratio)) * A;
-            std::vector<float> dMu(kAct, 0.0f);
-            for (int i = 0; i < kAct; ++i) dMu[size_t(i)] = 2.0f * anchor * (mu[size_t(i)] - d.teacher[size_t(i)]) / B;
-            if (surr1 <= surr2) {  // the unclipped term is the minimum: it has a gradient
-              float gLogp = -ratio * A / B;
-              for (int i = 0; i < kAct; ++i) {
-                float s2 = std::exp(2.0f * st.logStd[size_t(i)]), diff = d.action[size_t(i)] - mu[size_t(i)];
-                dMu[size_t(i)] += gLogp * diff / s2;
-                gPol[nPol + size_t(i)] += gLogp * (diff * diff / s2 - 1.0f);
+        // Each thread sums the gradients of its slice of the minibatch; slices are added in a fixed order (reproducible).
+        const size_t P = std::min<size_t>(threads, b1 - b0);
+        std::vector<std::vector<float>> tPol(P, std::vector<float>(nPol + kAct, 0.0f)), tNet(P, std::vector<float>(nPol, 0.0f)),
+            tVal(P, std::vector<float>(st.value.params.size(), 0.0f));
+        std::vector<double> tKl(P, 0.0);
+        auto work = [&](size_t p) {
+          std::vector<std::vector<float>> acts;
+          std::vector<float>&gPol = tPol[p], &gNet = tNet[p], &gVal = tVal[p];
+          for (size_t k = b0 + p; k < b1; k += P) {
+            const Sample& d = data[idx[k]];
+            if (policyToo) {
+              std::vector<float> mu = st.policy.forward(d.obs, &acts);
+              float lp = gaussianLogp(d.action, mu, st.logStd);
+              float ratio = std::exp(lp - d.logp);
+              tKl[p] += d.logp - lp;
+              const float A = static_cast<float>((d.adv - mean) / sd);
+              float surr1 = ratio * A, surr2 = std::max(1 - clip, std::min(1 + clip, ratio)) * A;
+              std::vector<float> dMu(kAct, 0.0f);
+              for (int i = 0; i < kAct; ++i) dMu[size_t(i)] = 2.0f * anchor * (mu[size_t(i)] - d.teacher[size_t(i)]) / B;
+              if (surr1 <= surr2) {  // the unclipped term is the minimum: it has a gradient
+                float gLogp = -ratio * A / B;
+                for (int i = 0; i < kAct; ++i) {
+                  float s2 = std::exp(2.0f * st.logStd[size_t(i)]), diff = d.action[size_t(i)] - mu[size_t(i)];
+                  dMu[size_t(i)] += gLogp * diff / s2;
+                  gPol[nPol + size_t(i)] += gLogp * (diff * diff / s2 - 1.0f);
+                }
               }
+              st.policy.backward(acts, dMu, gNet);
             }
-            st.policy.backward(acts, dMu, gNet);
+            std::vector<float> vv = st.value.forward(d.obs, &acts);
+            st.value.backward(acts, {(vv[0] - d.ret) / B}, gVal);
           }
-          std::vector<float> vv = st.value.forward(d.obs, &acts);
-          st.value.backward(acts, {(vv[0] - d.ret) / B}, gVal);
+        };
+        std::vector<std::thread> pool;
+        for (size_t p = 1; p < P; ++p) pool.emplace_back(work, p);
+        work(0);
+        for (std::thread& t : pool) t.join();
+        std::vector<float>&gPol = tPol[0], &gNet = tNet[0], &gVal = tVal[0];
+        klSum += tKl[0];
+        for (size_t p = 1; p < P; ++p) {
+          for (size_t i = 0; i < gPol.size(); ++i) gPol[i] += tPol[p][i];
+          for (size_t i = 0; i < gNet.size(); ++i) gNet[i] += tNet[p][i];
+          for (size_t i = 0; i < gVal.size(); ++i) gVal[i] += tVal[p][i];
+          klSum += tKl[p];
         }
         if (policyToo) {
           std::copy(gNet.begin(), gNet.end(), gPol.begin());
@@ -306,12 +337,15 @@ int main(int argc, char** argv) {
       if (policyToo && kl > targetKl) break;
     }
 
+    tUpd += secs() - tc;
     // ---- Report, validate, save on improvement.
     char line[400];
     int n = std::snprintf(line, sizeof line, "%d,%.0f,%lld,%d,%d,%.3f,%.4f", it, secs(), totalSteps, train.goals, train.reached,
                           train.sumReward / std::max<double>(1.0, double(data.size())), kl);
     if (it % validateEvery == 0) {
+      tc = secs();
       v = validate(st.policy);
+      tVal += secs() - tc;
       const bool saved = v.score() > best;
       if (saved) {
         best = v.score();
@@ -319,9 +353,11 @@ int main(int argc, char** argv) {
       }
       std::snprintf(line + n, sizeof line - size_t(n), ",%.4f,%.2f,%.3f,%.3f,%d", v.score(), 100.0 * v.reached / std::max(v.goals, 1),
                     v.sumTime / std::max(v.reached, 1), v.contactTicks * kDt / std::max(v.goals, 1), saved ? 1 : 0);
-      std::printf("iter %d  %.0f s  train: %d/%d goals  validation %.3f (reached %.1f%%, %.2f s/goal, contact %.2f s/goal)%s\n",
+      std::printf("iter %d  %.0f s  train: %d/%d goals  validation %.3f (reached %.1f%%, %.2f s/goal, contact %.2f s/goal)%s"
+                  "  [worlds %.1f s, update %.1f s, validation %.1f s]\n",
                   it, secs(), train.reached, train.goals, v.score(), 100.0 * v.reached / std::max(v.goals, 1),
-                  v.sumTime / std::max(v.reached, 1), v.contactTicks * kDt / std::max(v.goals, 1), saved ? "  SAVED" : "");
+                  v.sumTime / std::max(v.reached, 1), v.contactTicks * kDt / std::max(v.goals, 1), saved ? "  SAVED" : "", tRoll, tUpd, tVal);
+      tRoll = tUpd = tVal = 0;
       std::fflush(stdout);
     } else {
       std::snprintf(line + n, sizeof line - size_t(n), ",,,,,");
