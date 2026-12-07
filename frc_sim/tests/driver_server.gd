@@ -1,0 +1,52 @@
+## Serves one driver practice world (driver_gym.gd) over TCP for felix_driver_ppo. One client, plain text lines:
+##   -> reset SEED        <- 30 observation numbers
+##   -> step F S T        <- 30 observation numbers, reward, event (0 none / 1 goal / 2 timeout), contact ticks,
+##                           seconds on that goal, world done (1 / 0)
+##   godot --headless --path frc_sim --script res://tests/driver_server.gd -- --port 9500
+## Runs until the client sends "quit" or the process is stopped.
+extends SceneTree
+
+const DriverGym = preload("res://scripts/driver_gym.gd")
+const AiServer = preload("res://scripts/ai_server.gd")
+
+
+func _initialize() -> void:
+	var a := OS.get_cmdline_user_args()
+	var i := a.find("--port")
+	var port := int(a[i + 1]) if i >= 0 and i + 1 < a.size() else 9500
+	var server := AiServer.new()
+	if server.start("127.0.0.1", port) != OK:
+		printerr("cannot listen on port %d" % port)
+		quit(1)
+		return
+	print("driver server on port %d" % port)
+	var gym := DriverGym.new()
+	while true:
+		server.poll_connection()
+		var line = server.read_line()
+		if line == null:
+			OS.delay_usec(100)
+			continue
+		var p: PackedStringArray = line.split(" ", false)
+		if p.is_empty():
+			continue
+		if p[0] == "quit":
+			break
+		if p[0] == "reset" and p.size() == 2:
+			server.send_line(_join(gym.rl_reset(int(p[1])), []))
+		elif p[0] == "step" and p.size() == 4 and gym.core != null:
+			var r: Array = gym.rl_step(PackedFloat32Array([float(p[1]), float(p[2]), float(p[3])]))
+			server.send_line(_join(r[0], r.slice(1)))
+		else:
+			server.send_line("error")
+	server.stop()
+	quit(0)
+
+
+static func _join(obs: PackedFloat32Array, extra: Array) -> String:
+	var s := PackedStringArray()
+	for v in obs:
+		s.append("%.5f" % v)
+	for v in extra:
+		s.append(str(v))
+	return " ".join(s)

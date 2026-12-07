@@ -55,7 +55,7 @@ func _free_point(r: RandomNumberGenerator, rad: float, placed: Array, lo := 0.0,
 	return from if from != Vector2.INF else Vector2(FIELD.x / 2.0, FIELD.y / 2.0)
 
 
-func episode(seed: int, goals_n: int, net, beta: float, out: FileAccess) -> void:
+func _setup(seed: int) -> void:
 	rng.seed = seed
 	rng_o.seed = seed * 31 + 7
 	core = GameCore.new()
@@ -82,6 +82,10 @@ func episode(seed: int, goals_n: int, net, beta: float, out: FileAccess) -> void
 		navs.append(nb)
 		other_goal.append(Vector2.INF)
 		other_t.append(0.0)
+
+
+func episode(seed: int, goals_n: int, net, beta: float, out: FileAccess) -> void:
+	_setup(seed)
 	var r0 = core.robots[0]
 	for _g in goals_n:
 		var goal := _free_point(rng, r0.radius(), [], 1.0, 9.0, r0.pos)
@@ -173,3 +177,93 @@ func _touching(r) -> bool:
 		if q != r and q.pos.distance_to(r.pos) < r.radius() + q.radius() + 0.01:
 			return true
 	return false
+
+
+# --- Step by step, for reinforcement learning (tests/driver_server.gd <-> felix_driver_ppo) ----------------------
+# Reward per decision: + metres gained towards the goal, + 0.3 x radians gained towards the face point, - 1 per second,
+# - 5 per second in contact; + 2 when reached (aimed < 4 deg, < 0.25 m/s), - 5 at a 25 s timeout. A goal or a timeout
+# ends the "episode"; the world keeps going with its next goal (RL_GOALS per world, then a new world).
+const RL_TICKS := 2              # physics ticks per decision: 25 decisions per second
+const RL_GOALS := 4
+var rl_goal := Vector2.INF
+var rl_face := Vector2.INF
+var rl_goals_left := 0
+var rl_t := 0.0
+var rl_seed := 0
+var _rl_d := 0.0
+var _rl_err := 0.0
+
+
+## New world from seed, with its first goal. Returns the first observation.
+func rl_reset(seed: int) -> PackedFloat32Array:
+	rl_seed = seed
+	_setup(seed)
+	rl_goals_left = RL_GOALS
+	_rl_new_goal()
+	return _rl_obs()
+
+
+## One decision held for RL_TICKS ticks. Returns [next obs, reward, event (0 none, 1 goal, 2 timeout), contact ticks,
+## seconds on this goal, 1 if this event finished the world's last goal].
+func rl_step(act: PackedFloat32Array) -> Array:
+	var r0 = core.robots[0]
+	var contact := 0
+	for _k in RL_TICKS:
+		var cmds: Array = []
+		cmds.resize(core.robots.size())
+		for i in range(1, core.robots.size()):
+			cmds[i] = _other(i)
+		navs[0]._set_goal(rl_goal, "drive")
+		navs[0]._steer(core, r0, rl_face, {"forward": 0.0, "turn": 0.0, "strafe": 0.0})   # keeps the route planned
+		cmds[0] = {"forward": act[0], "strafe": act[1], "turn": act[2]}
+		_step(cmds)
+		rl_t += core.DT
+		if _touching(r0):
+			contact += 1
+	var d: float = r0.pos.distance_to(rl_goal)
+	var err := _face_err(r0)
+	var reward: float = (_rl_d - d) + 0.3 * (_rl_err - err) - RL_TICKS * core.DT - 5.0 * contact * core.DT
+	_rl_d = d
+	_rl_err = err
+	var event := 0
+	if d < REACH and r0.vel.length() < STOP_SPEED and (rl_face == Vector2.INF or err < AIM):
+		event = 1
+		reward += 2.0
+	elif rl_t >= MAX_GOAL_S:
+		event = 2
+		reward -= 5.0
+	var t_goal := rl_t
+	var world_done := 0
+	if event != 0:
+		if rl_goals_left > 0:
+			_rl_new_goal()
+		else:
+			world_done = 1
+			rl_reset(rl_seed + 7919)
+	return [_rl_obs(), reward, event, contact, t_goal, world_done]
+
+
+func _rl_new_goal() -> void:
+	var r0 = core.robots[0]
+	rl_goal = _free_point(rng, r0.radius(), [], 1.0, 9.0, r0.pos)
+	rl_face = Vector2.INF if rng.randf() < 0.3 else Vector2(rng.randf_range(0.0, FIELD.x), rng.randf_range(0.0, FIELD.y))
+	rl_goals_left -= 1
+	rl_t = 0.0
+	navs[0]._set_goal(rl_goal, "drive")
+	navs[0]._steer(core, r0, rl_face, {"forward": 0.0, "turn": 0.0, "strafe": 0.0})   # plans the first route
+	_rl_d = r0.pos.distance_to(rl_goal)
+	_rl_err = _face_err(r0)
+
+
+func _face_err(r) -> float:
+	return 0.0 if rl_face == Vector2.INF else absf(angle_difference(r.heading, (rl_face - r.pos).angle()))
+
+
+func _rl_obs() -> PackedFloat32Array:
+	var r0 = core.robots[0]
+	var wp := rl_goal
+	for p in navs[0]._path:
+		if p.distance_to(r0.pos) > 0.8:
+			wp = p
+			break
+	return DriverObs.build(r0, rl_goal, wp, rl_face, rects, core.robots, FIELD)

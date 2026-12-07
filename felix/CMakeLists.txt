@@ -59,6 +59,9 @@ target_link_libraries(felix_agent PRIVATE felix_core)
 add_executable(felix_imitate tools/imitate.cpp)
 target_link_libraries(felix_imitate PRIVATE felix_core)
 
+add_executable(felix_driver_ppo tools/driver_ppo.cpp)
+target_link_libraries(felix_driver_ppo PRIVATE felix_core Threads::Threads)
+
 add_executable(mock_server tools/mock_server.cpp)
 target_link_libraries(mock_server PRIVATE felix_core)
 
