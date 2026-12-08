@@ -45,8 +45,35 @@ func setup(core, i: int, seed := 1) -> void:
 
 
 ## Looks through the camera now (emulator) and updates the world model. In live mode it only re-uses the newest injected frame.
+## A robot with its own cameras (robot.cameras) looks through each in turn; each reports only what its "sees" lists
+## (tags, robots, balls). Afterwards the camera in use (camera_spec.gd) is its last one: put the ball camera last.
 func sense(core) -> void:
 	var r = core.robots[index]
+	if r.cameras.is_empty() or live:
+		Spec.use({})
+		_sense_one(core, r)
+		return
+	var balls: Array = []
+	var all := {"t": core.t, "detections": [], "tags": []}
+	for c in r.cameras:
+		Spec.use(c)
+		last = emu.sense(core, index)
+		var sees: Array = c.get("sees", ["tags", "robots", "balls"])
+		last.detections = last.detections.filter(func(d): return ("balls" if d.cls == 0 else "robots") in sees)
+		if not "tags" in sees:
+			last.tags = []
+		last["cam"] = Spec.pose(r)
+		model.update(last.detections, last.t, last.cam, team)
+		balls.append_array(model.balls)
+		all.detections.append_array(last.detections)
+		all.tags.append_array(last.tags)
+		all["cam"] = last.cam
+	model.balls = balls
+	last = all
+	frames += 1
+
+
+func _sense_one(core, r) -> void:
 	if not live:
 		last = emu.sense(core, index)
 		# (G408: a ball a HUB just released is recognisable, it flies out of the exits: the emulator passes the flag on.)

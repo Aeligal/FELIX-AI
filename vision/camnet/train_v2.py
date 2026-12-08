@@ -6,6 +6,19 @@ from .data import Frames
 from . import v2
 
 
+def pack_id(data):
+    """Which frames a checkpoint was trained on: the names and sizes of its files (a new render changes them)."""
+    return sorted((f, os.path.getsize(os.path.join(data, f))) for f in os.listdir(data))
+
+
+def restart(st, pack, budget_s):
+    """(best, epoch, spent, fresh) after resuming state st. Budget used up: a new schedule (spent 0, warm-up again);
+    on new frames the best score starts over too (the held-out frames changed, the old score does not compare)."""
+    if st["spent"] < budget_s:
+        return st["best"], st["epoch"], st["spent"], False
+    return (st["best"] if st.get("pack") == pack else -1.0), 0, 0.0, True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data"); ap.add_argument("out")
@@ -16,6 +29,8 @@ def main():
     ap.add_argument("--webcam", action="store_true"); ap.add_argument("--resume", action="store_true")
     ap.add_argument("--gpu-aug", action="store_true", help="brightness / colour / noise on the GPU (CPU-poor machines: Colab)")
     ap.add_argument("--amp", action="store_true", help="float16 mixed precision (CUDA)")
+    ap.add_argument("--restart-if-done", action="store_true",
+                    help="resumed with its time budget used up: start a new schedule from the trained weights")
     a = ap.parse_args()
     dev = torch.device(a.device)
     n = len(Frames(a.data))
@@ -36,6 +51,11 @@ def main():
         st = torch.load(state, map_location=dev, weights_only=False)
         net.load_state_dict(st["net"]); opt.load_state_dict(st["opt"]); best, epoch, spent = st["best"], st["epoch"], st["spent"]
         print(f"resumed at epoch {epoch}, best {best:.3f}")
+        if a.restart_if_done:
+            best, epoch, spent, fresh = restart(st, pack_id(a.data), a.minutes * 60)
+            if fresh:
+                opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
+                print(f"time budget used up: new schedule from the trained weights (best kept: {best:.3f})", flush=True)
     t_start, total = time.time() - spent, a.minutes * 60
     print(f"{n} frames ({len(tr)} train, {len(va)} held out), {sum(p.numel() for p in net.parameters())} parameters, device {dev}", flush=True)
     while time.time() - t_start < total:
@@ -65,7 +85,8 @@ def main():
             best = rep["f1"]
             torch.save({"net": net.state_dict(), "width": a.width, "arch": "v2", "classes": v2.CLASSES, "report": rep, "epoch": epoch}, a.out)
             json.dump(rep, open(a.out + ".report.json", "w"), indent=1)
-        torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "best": best, "epoch": epoch, "spent": time.time() - t_start}, state)
+        torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "best": best, "epoch": epoch, "spent": time.time() - t_start,
+                    "pack": pack_id(a.data)}, state)
     print("done, best held-out mean F1", best)
 
 

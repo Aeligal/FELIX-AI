@@ -259,8 +259,8 @@ func observe(core) -> PackedFloat32Array:
 
 ## Cells inside the camera's view get the counts it saw (0 where it saw none).
 func _update_ball_memory(core, r, looked: Dictionary) -> void:
-	var fwd: Vector2 = r.forward_dir()
-	var rt: Vector2 = r.right_dir()
+	var fwd: Vector2 = Vector2.from_angle(r.heading + (Spec.MOUNT_YAW if vision != null else 0.0))   # where its ball camera looks
+	var rt: Vector2 = Vector2(-fwd.y, fwd.x)
 	for c in ball_mem.size():
 		var cp := Vector2((c % mem_cols + 0.5) * MEM_CELL, (c / mem_cols + 0.5) * MEM_CELL)
 		var d: Vector2 = cp - r.pos

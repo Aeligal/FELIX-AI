@@ -6,12 +6,15 @@
 ##   -> {"cmd":"step","actions":[[...6], ...]}  each held for 1 / control_hz s
 ##      <- {"obs":[...],"done":bool,"t":s} and, when done, "result": {"score":{"blue":..,"red":..}, "robots":[per robot stats]}
 ##   -> {"cmd":"close"}
+## FELIX_SCRIPTED (environment): who drives the robots F.E.L.I.X. does not: "" = the scripted drivers (bot_brain.gd),
+## "meco" = the MECO-style strategy (meco_style_brain.gd) on the coded skills, "mix" = MECO-style in odd-seed matches.
 extends RefCounted
 
 const GameCore = preload("res://scripts/game_core.gd")
 const FelixObs = preload("res://scripts/felix_obs.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")
 const FelixPilot = preload("res://scripts/felix_pilot.gd")
+const Meco = preload("res://scripts/meco_style_brain.gd")
 
 const PROTOCOL := 1
 const CONTROL_HZ := 5                # strategy decisions per second (the coded skills drive every tick)
@@ -22,6 +25,7 @@ var felix: Array[int] = []
 var obs: Array = []                  # FelixObs per robot
 var brains: Array = []
 var pilots: Array = []               # FelixPilot per robot (used for F.E.L.I.X. robots)
+var meco := false                    # this match: the other robots play the MECO-style strategy
 
 
 func handle(line: String) -> String:
@@ -34,6 +38,8 @@ func handle(line: String) -> String:
 				"action_size": FelixPilot.ACTION_SIZE, "robots": 6, "control_hz": CONTROL_HZ})
 		"reset":
 			core.reset(int(msg.get("seed", 1)))
+			var mode := OS.get_environment("FELIX_SCRIPTED")
+			meco = mode == "meco" or (mode == "mix" and int(msg.get("seed", 1)) % 2 == 1)
 			_apply_realism(int(msg.get("seed", 1)), msg.get("felix", [0, 1, 2, 3, 4, 5]))
 			_apply_robot_profile(msg.get("felix", [0, 1, 2, 3, 4, 5]))
 			felix.assign(msg.get("felix", [0, 1, 2, 3, 4, 5]).map(func(x): return int(x)))
@@ -52,7 +58,7 @@ func handle(line: String) -> String:
 				var b := BotBrain.new()
 				b.setup(core, i)
 				brains.append(b)
-			core.brains_ref = brains.filter(func(b): return not felix.has(b.robot_index))
+			core.brains_ref = [] if meco else brains.filter(func(b): return not felix.has(b.robot_index))
 			return JSON.stringify({"obs": _observe()})
 		"step":
 			var acts: Array = msg.get("actions", [])
@@ -65,9 +71,13 @@ func handle(line: String) -> String:
 				if a.size() != FelixPilot.ACTION_SIZE:
 					return _error("each action has %d numbers" % FelixPilot.ACTION_SIZE)
 				pilots[felix[k]].decide(a)
+			if meco:
+				for i in core.robots.size():
+					if not felix.has(i):
+						pilots[i].decide(Meco.decide(core, obs[i], i))
 			for tick in TICKS:
 				for i in core.robots.size():
-					cmds[i] = pilots[i].command(core, obs[i]) if felix.has(i) else brains[i].command(core)
+					cmds[i] = pilots[i].command(core, obs[i]) if (felix.has(i) or meco) else brains[i].command(core)
 				core.step(cmds)
 				if core.over:
 					break

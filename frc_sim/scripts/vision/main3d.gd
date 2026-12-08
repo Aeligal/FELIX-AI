@@ -5,6 +5,8 @@
 ##   --camera-profile F  every camera is the one in JSON file F (camera_spec.load_profile); capture also randomises lighting
 ##   --v2                capture for camera model v2: random common items (5 shapes, any colour and size) are scattered too,
 ##                       labels from labels_v2.gd (shape + colour + size); lighting is randomised
+##   --random-mount      capture: every 4 shots all cameras move to a new random mount (front or back, 0.25-0.7 m high,
+##                       30 deg up to 15 deg down), so the camera model works on any robot's cameras (same lens)
 ##   --bench             time the six cameras (render + read back) at the current resolution and quit
 extends Node3D
 
@@ -245,6 +247,11 @@ func _capture(n: int, out: String) -> void:
 				world.randomize_lighting(rng)
 			if v2:
 				_scatter_items()
+			if args.has("--random-mount"):
+				var back := rng.randf() < 0.5
+				Spec.use({"mount_forward": rng.randf_range(0.25, 0.42) * (-1.0 if back else 1.0),
+					"mount_side": rng.randf_range(-0.15, 0.15), "mount_yaw_deg": 180.0 if back else 0.0,
+					"mount_height": rng.randf_range(0.25, 0.7), "pitch_deg": rng.randf_range(-30.0, 15.0)})
 			_step(rng.randi_range(5, 60))   # let velocities and balls move, drivers react
 		else:
 			_step(rng.randi_range(10, 40))

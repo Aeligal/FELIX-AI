@@ -349,7 +349,7 @@ func _robots_and_fuel() -> void:
 func fresh_ball_ahead(r) -> bool:
 	if r.pos.distance_to(field.hubs.blue.get_center()) >= G408_RANGE + 0.5 and r.pos.distance_to(field.hubs.red.get_center()) >= G408_RANGE + 0.5:
 		return false
-	var fwd: Vector2 = r.forward_dir()
+	var fwd: Vector2 = r.intake_dir()
 	var rt: Vector2 = r.right_dir()
 	for i in fuel.n:
 		if fuel.state[i] != Fuel.FLOOR or fuel.fresh[i] <= 0.0:

@@ -38,6 +38,8 @@ var climb_levels := 3                 # highest TOWER LEVEL it can reach (0 = ca
 var climb_time := [2.0, 4.0, 6.0]     # s to reach LEVEL 1 / 2 / 3
 var spread_scale := 1.0               # multiplies the shot spread (realism: weaker shooters scatter more)
 var downtime: Array = []              # realism: [[from_s, to_s], ...] the robot is dead (brownout, broken mechanism)
+var intake_back := false              # true = the intake mouth is behind the rear bumper (the shooter stays at the front)
+var cameras: Array = []               # its own cameras (camera_spec.gd keys + "sees"); empty = the default camera
 
 # --- State ---------------------------------------------------------------------------------------
 var held: Array[int] = []             # FUEL indices
@@ -68,9 +70,10 @@ func apply_skill(s: float, rng: RandomNumberGenerator, fail_scale := 1.0) -> voi
 		downtime.append([start, start + rng.randf_range(8.0, 60.0)])
 
 
-## Realism: take the specs of a real robot (assets/robots/NAME.json, keys of "from_code" and "assumed_until_measured").
+## Realism: take the specs of a real robot (assets/robots/NAME.json, keys of "from_code", "assumed_until_measured"
+## and "layout": intake_back, cameras).
 func apply_profile(spec: Dictionary) -> void:
-	for group in ["from_code", "assumed_until_measured"]:
+	for group in ["from_code", "assumed_until_measured", "layout"]:
 		for k in spec.get(group, {}):
 			if k in self:
 				set(k, spec[group][k])
@@ -119,10 +122,15 @@ func drive(dt: float, forward: float, turn: float, strafe: float, field: Field) 
 		vel -= r[1] * minf(0.0, vel.dot(r[1]))   # keep only the motion along the wall
 
 
-## The intake mouth: a strip just in front of the front bumper.
+## The way the intake mouth faces.
+func intake_dir() -> Vector2:
+	return -forward_dir() if intake_back else forward_dir()
+
+
+## The intake mouth: a strip just outside the bumper on its intake side.
 func intake_rect_contains(p: Vector2) -> bool:
 	var rel := p - pos
-	var ahead := rel.dot(forward_dir())
+	var ahead := rel.dot(intake_dir())
 	var side := rel.dot(right_dir())
 	return ahead > half_size - 0.05 and ahead < half_size + Rules.FUEL_DIAMETER and absf(side) < intake_width / 2.0
 

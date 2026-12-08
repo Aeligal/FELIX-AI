@@ -202,6 +202,8 @@ func command(core, obs) -> Dictionary:
 				var op: Rect2 = core.field.outposts[a]
 				nav._set_goal(op.get_center() + Vector2(s * (r.half_size + 0.15), 0.0), "refill-outpost")
 				face = op.get_center()
+	if r.intake_back and face != Vector2.INF and behaviour in [COLLECT, REFILL]:
+		face = r.pos * 2.0 - face          # intake at the back: turn the back to what it picks up
 	out = nav._steer(core, r, face, out)
 	if driver != null and nav._goal != Vector2.INF:
 		_drive_with_net(core, r, face, out)

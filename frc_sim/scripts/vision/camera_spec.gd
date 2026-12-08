@@ -27,14 +27,34 @@ static func load_profile(path: String) -> bool:
 	if typeof(d) != TYPE_DICTIONARY:
 		printerr("camera profile: cannot read ", path)
 		return false
-	FOCAL = float(d.get("focal_px", FOCAL))
-	HFOV = 2.0 * atan((W / 2.0) / FOCAL)
-	MOUNT_FORWARD = float(d.get("mount_forward", MOUNT_FORWARD))
-	MOUNT_SIDE = float(d.get("mount_side", MOUNT_SIDE))
-	MOUNT_YAW = deg_to_rad(float(d.get("mount_yaw_deg", rad_to_deg(MOUNT_YAW))))
-	MOUNT_HEIGHT = float(d.get("mount_height", MOUNT_HEIGHT))
-	PITCH = deg_to_rad(float(d.get("pitch_deg", rad_to_deg(PITCH))))
+	_base = {}
+	use(d)
+	_base = current()
 	return true
+
+
+static var _base := {}
+
+
+## The camera now in use, in profile keys.
+static func current() -> Dictionary:
+	return {"focal_px": FOCAL, "mount_forward": MOUNT_FORWARD, "mount_side": MOUNT_SIDE, "mount_yaw_deg": rad_to_deg(MOUNT_YAW),
+		"mount_height": MOUNT_HEIGHT, "pitch_deg": rad_to_deg(PITCH)}
+
+
+## Looks through camera c (profile keys; a missing key takes the default camera's value; {} = the default camera).
+## A robot with several cameras (robot.cameras) switches before each one: every function here uses the camera in use.
+static func use(c: Dictionary) -> void:
+	if _base.is_empty():
+		_base = current()
+	var d: Dictionary = _base.merged(c, true)
+	FOCAL = float(d.focal_px)
+	HFOV = 2.0 * atan((W / 2.0) / FOCAL)
+	MOUNT_FORWARD = float(d.mount_forward)
+	MOUNT_SIDE = float(d.mount_side)
+	MOUNT_YAW = deg_to_rad(float(d.mount_yaw_deg))
+	MOUNT_HEIGHT = float(d.mount_height)
+	PITCH = deg_to_rad(float(d.pitch_deg))
 
 
 ## Camera pose for a robot: {"pos": Vector2, "h": float, "yaw": float}.
