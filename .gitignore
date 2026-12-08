@@ -36,5 +36,15 @@ fleet/agent.log
 fleet/paused.json
 fleet/limits.json
 
+# Quest hologram room (private)
+quest/bridge.json
+quest/app/.godot/
+quest/app/build/
+quest/app/android/
+.superpowers/
+quest/bridge.log
+quest/app/addons/godotopenxrvendors/
+quest/*.log
+
 # public repo: ship the FRC champion
 !felix/models/frc_champion.txt

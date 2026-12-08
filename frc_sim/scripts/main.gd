@@ -12,6 +12,8 @@
 ##   --rival LIST   demo: the RED alliance is driven by an earlier F.E.L.I.X. instead (like the training league):
 ##                  LIST = model files and / or folders, comma-separated; every match picks one of their models
 ##                  at random. BLUE keeps --model. No robot shares anything with another (no communication).
+##   --opponent meco   demo: the RED alliance is the MECO-style scripted strategy (meco_style_brain.gd, written by
+##                  DRIFT, not MECO's model) on the same coded skills; BLUE keeps --model.
 ##   --ai --port N [--bind ADDR]   training server (headless): see ai_match.gd
 extends Node2D
 
@@ -24,6 +26,7 @@ const FelixPilot = preload("res://scripts/felix_pilot.gd")
 const Mlp = preload("res://scripts/mlp.gd")
 const AiServer = preload("res://scripts/ai_server.gd")
 const AiMatch = preload("res://scripts/ai_match.gd")
+const Meco = preload("res://scripts/meco_style_brain.gd")
 
 const SCALE := 70.0                    # px per metre
 const ORIGIN := Vector2(60, 110)       # field corner (x = 0, y = 0) on screen
@@ -43,6 +46,7 @@ var model_arg := ""                   # demo: model file, or "latest"
 var model: Mlp = null
 var rival_arg := ""                   # demo: models for the RED alliance (files / folders, comma-separated)
 var rival: Mlp = null
+var meco := false                      # demo: RED = MECO-style scripted strategy
 var _rng := RandomNumberGenerator.new()
 var felix_obs: Array = []
 var _decide := 0                      # physics ticks until the next F.E.L.I.X. decision (10 Hz)
@@ -64,6 +68,7 @@ func _ready() -> void:
 		speed = clampi(int(args[args.find("--speed") + 1]), 1, 16)
 	if args.has("--model"):
 		model_arg = args[args.find("--model") + 1]
+	meco = args.has("--opponent") and args[args.find("--opponent") + 1] == "meco"
 	if args.has("--rival"):
 		rival_arg = args[args.find("--rival") + 1]
 	_rng.randomize()
@@ -220,6 +225,9 @@ func _physics_process(_delta: float) -> void:
 	for k in speed:
 		if model != null and _decide <= 0:
 			for i in core.robots.size():
+				if meco and core.robots[i].alliance == "red":
+					pilots[i].decide(Meco.decide(core, felix_obs[i], i))
+					continue
 				var m: Mlp = rival if rival != null and core.robots[i].alliance == "red" else model
 				pilots[i].decide(m.forward(felix_obs[i].observe(core)))
 			_decide = AiMatch.TICKS
@@ -346,10 +354,12 @@ func _draw_hud() -> void:
 	var y := ORIGIN.y + Rules.FIELD_WIDTH * SCALE + 44
 	if model_arg != "":
 		_text(Vector2(700, 34), "%sF.E.L.I.X.: %s" % ["BLUE " if rival != null else "", _model_name(model) if model != null else "no trained model yet: scripted robots"], 15, Color(0.7, 1, 0.7))
-		if rival != null:
+		if meco:
+			_text(Vector2(700, 56), "RED  MECO-style scripted strategy (built by DRIFT, not MECO's model)", 15, RED.lightened(0.4))
+		elif rival != null:
 			_text(Vector2(700, 56), "RED  earlier F.E.L.I.X.: %s" % _model_name(rival), 15, RED.lightened(0.4))
 	_text(Vector2(60, y), "%s   speed x%d%s   |   H drive BLUE 1, WASD move, Q/E turn, Space shoot, C climb, I intake (%s), R new match, P pause, 1-4 speed, F full screen" % [
-		"YOU drive BLUE 1" if human else (("BLUE: F.E.L.I.X. now, RED: an earlier F.E.L.I.X. (no communication)" if rival != null else "all 6 robots: F.E.L.I.X. (no communication)") if model != null else "all robots scripted"), speed, "  PAUSED" if paused else "",
+		"YOU drive BLUE 1" if human else ((("BLUE: F.E.L.I.X., RED: MECO-style script" if meco else "BLUE: F.E.L.I.X. now, RED: an earlier F.E.L.I.X. (no communication)") if (rival != null or meco) else "all 6 robots: F.E.L.I.X. (no communication)") if model != null else "all robots scripted"), speed, "  PAUSED" if paused else "",
 		"on" if _human_intake else "off"], 14, Color(0.8, 0.8, 0.8))
 	if not core.fouls.is_empty():
 		var last: Array = core.fouls[-1]

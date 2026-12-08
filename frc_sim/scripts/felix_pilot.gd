@@ -26,6 +26,7 @@ const ACTION_SIZE := 7
 const KEEP_MARGIN := 0.15        # another behaviour must score this much higher to take over
 const MIN_COMMIT := 1.0          # s a behaviour is kept at least (no flickering between choices)
 const SHOOT_RING := 2.8          # m from the HUB centre
+const STALL_S := 4.0             # s in SCORE with no FUEL leaving the robot: give up and collect (unless its HUB opens now)
 
 var index := 0
 var behaviour := COLLECT
@@ -37,6 +38,8 @@ var _contact := 0.0
 var _backoff := 0.0
 var _spot := Vector2.INF        # SCORE: the shooting spot it chose (re-checked twice a second)
 var _spot_t := -1.0
+var _stall := 0.0                # s in SCORE since FUEL last left the robot
+var _stall_held := -1
 var _cell_cache := {}            # neutral_only -> [time, cell]: ball cells are chosen 5 times a second
 
 
@@ -106,6 +109,7 @@ func decide(out: PackedFloat32Array) -> void:
 	if best != behaviour:
 		behaviour = best
 		since = 0.0
+		_stall = 0.0
 		_herd_pushing = false
 	lane = clampf(out[6] * 2.0, -1.0, 1.0)
 
@@ -116,6 +120,14 @@ func command(core, obs) -> Dictionary:
 	var a: String = r.alliance
 	var s := Rules.side(a)
 	since += core.DT
+	if behaviour == SCORE:              # owner, 2026-12-08: do not sit at the HUB when no FUEL comes out
+		_stall = 0.0 if r.held.size() < _stall_held else _stall + core.DT
+		_stall_held = r.held.size()
+		var opening: bool = not core.hub_active(a) and core.hub_active(a, core.t + 2.0)
+		if r.held.is_empty() or (_stall > STALL_S and not opening):
+			behaviour = COLLECT
+			since = 0.0
+			_stall = 0.0
 	var out := {"forward": 0.0, "turn": 0.0, "strafe": 0.0, "intake": true, "shoot": false, "shot_speed": -1.0, "climb": 0}
 	var face := Vector2.INF
 	nav.avoid_robots = true
