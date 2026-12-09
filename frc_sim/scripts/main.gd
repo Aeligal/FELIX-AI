@@ -143,7 +143,7 @@ func _load_model() -> void:
 ## A model file that fits frc_sim, or null.
 func _read_model(p: String) -> Mlp:
 	var m := Mlp.new()
-	if p != "" and m.load_file(p) == "" and m.sizes[0] == FelixObs.OBS_SIZE and m.sizes[-1] == FelixPilot.ACTION_SIZE:
+	if p != "" and m.load_file(p) == "" and m.sizes[0] <= FelixObs.OBS_SIZE and m.sizes[-1] == FelixPilot.ACTION_SIZE:   # older models read the first inputs
 		return m
 	return null
 
@@ -229,7 +229,7 @@ func _physics_process(_delta: float) -> void:
 					pilots[i].decide(Meco.decide(core, felix_obs[i], i))
 					continue
 				var m: Mlp = rival if rival != null and core.robots[i].alliance == "red" else model
-				pilots[i].decide(m.forward(felix_obs[i].observe(core)))
+				pilots[i].decide(m.forward(felix_obs[i].observe(core).slice(0, m.sizes[0])))
 			_decide = AiMatch.TICKS
 		_decide -= 1
 		var cmds: Array = []

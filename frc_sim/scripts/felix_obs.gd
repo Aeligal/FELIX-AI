@@ -10,7 +10,7 @@
 ## of all chasing the same thing, each robot also knows which robot it is (1-3: roles agreed before a match are
 ## allowed) and, from what it sees, whether an ally is closer than itself to each place and to the ball it is
 ## about to take, and whether it is bumping into an ally (values 87-96); values 97-102 are its current behaviour
-## and 103 its own FUEL capacity (random 15-40 every match).
+## and 103 its own FUEL capacity (random 15-40 every match). After the vision extras: the robot it drives (ROBOT_EXTRA).
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
@@ -21,7 +21,8 @@ const Spec = preload("res://scripts/vision/camera_spec.gd")
 
 const BASE_SIZE := 104        # the first 104 numbers: unchanged layout (older models read only these)
 const VISION_EXTRA := 38      # appended: heading, predicted path and uncertainty of the 5 nearest robots, camera status
-const OBS_SIZE := BASE_SIZE + VISION_EXTRA
+const ROBOT_EXTRA := 8        # appended: the robot it drives this match (FELIX_ROBOT=random: a different one each match)
+const OBS_SIZE := BASE_SIZE + VISION_EXTRA + ROBOT_EXTRA
 const VIS_CLEAR_RANGE := 4.0   # m: the ball memory is only cleared where the camera finds balls reliably
 const ACTION_SIZE := 7        # felix_pilot.gd: six behaviour scores + a lane
 const CAMERA_FOV := deg_to_rad(120.0)
@@ -253,6 +254,10 @@ func observe(core) -> PackedFloat32Array:
 		tags_seen = minf(float(vision.last.tags.size()) / 4.0, 1.0)
 		balls_seen = minf(float(vision.model.balls.size()) / 20.0, 1.0)
 	o.append_array([tags_seen, balls_seen, 1.0 if vision != null else 0.0])
+	# The robot it drives (8): top speed, acceleration, turn rate, shots per second, shooting range, climb level,
+	# turret, intake at the back. Capacity is value 103. Older models read none of these (their weights start at 0).
+	o.append_array([r.max_speed / 5.0, r.max_accel / 10.0, r.max_turn / 7.0, r.shot_rate / 10.0, r.max_shot_range / 6.0,
+		r.climb_levels / 3.0, 1.0 if r.turret else 0.0, 1.0 if r.intake_back else 0.0])
 	assert(o.size() == OBS_SIZE)
 	return o
 
