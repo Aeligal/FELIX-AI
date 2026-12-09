@@ -37,22 +37,51 @@ static func line_free(core, cam: Dictionary, q: Vector2, qh: float, skip := -1, 
 		var t := _enter_t(a, q, bm)
 		if t >= 0.0 and cam.h + (qh - cam.h) * t < bump_h:
 			return false    # the ray runs through the BUMP below its top (a ball ON a bump counts too: t = 0 at q)
-	var total := a.distance_to(q)
-	if total < 0.01:
+	if a.distance_to(q) < 0.01:
 		return true
 	for j in core.robots.size():
 		if j == skip or j == own:
 			continue
-		var o = core.robots[j]
-		var c: Vector2 = o.pos
-		var d: Vector2 = q - a
-		var t := clampf((c - a).dot(d) / d.length_squared(), 0.0, 1.0)
-		if t >= 0.999:
-			continue
-		var closest := a + d * t
-		if closest.distance_to(c) < o.half_size * 0.95:
-			var ray_h: float = cam.h + (qh - cam.h) * t
-			if ray_h < o.height:
+		if _hits_robot(core.robots[j], Vector3(a.x, a.y, cam.h), Vector3(q.x, q.y, qh)):
+			return false
+	return true
+
+
+## Does the segment a -> b (field x, y, height) pass through robot r as field_3d.gd draws it? Bumpers and chassis
+## (up to 0.37 m) and the shooter tower at the rear (0.2 m .. r.height): a ray over the chassis beside the tower is
+## free, which a solid cylinder as tall as the robot got wrong. Boxes: local [x0, x1] x [y0, y1] x [z0, z1].
+static func _hits_robot(r, a: Vector3, b: Vector3) -> bool:
+	var s: float = r.half_size * 2.0
+	var f: Vector2 = r.forward_dir()
+	var rt: Vector2 = Vector2(-f.y, f.x)
+	var la := Vector3((Vector2(a.x, a.y) - r.pos).dot(f), (Vector2(a.x, a.y) - r.pos).dot(rt), a.z)
+	var lb := Vector3((Vector2(b.x, b.y) - r.pos).dot(f), (Vector2(b.x, b.y) - r.pos).dot(rt), b.z)
+	var boxes := [
+		[Vector3(-s * 0.5, -s * 0.5, 0.0), Vector3(s * 0.5, s * 0.5, 0.19)],                     # bumpers
+		[Vector3(-s * 0.41, -s * 0.41, 0.0), Vector3(s * 0.41, s * 0.41, 0.37)],                 # chassis
+		[Vector3(-s * 0.39, -s * 0.3, 0.2), Vector3(-s * 0.17, s * 0.3, r.height)],              # shooter tower
+	]
+	for bx in boxes:
+		if _seg_box(la, lb, bx[0], bx[1]):
+			return true
+	return false
+
+
+## Slab test: does the segment p -> q (excluding its last 0.1 %: a point ON a box is not hidden by it) cross the box?
+static func _seg_box(p: Vector3, q: Vector3, lo: Vector3, hi: Vector3) -> bool:
+	var t0 := 0.0
+	var t1 := 0.999
+	var d := q - p
+	for ax in 3:
+		if absf(d[ax]) < 1e-9:
+			if p[ax] < lo[ax] or p[ax] > hi[ax]:
+				return false
+		else:
+			var u := (lo[ax] - p[ax]) / d[ax]
+			var v := (hi[ax] - p[ax]) / d[ax]
+			t0 = maxf(t0, minf(u, v))
+			t1 = minf(t1, maxf(u, v))
+			if t0 > t1:
 				return false
 	return true
 
@@ -177,7 +206,8 @@ static func visible_tags(core, i: int, cam: Dictionary) -> Array:
 		var ys: Array = px.map(func(q): return q[1])
 		if xs.max() - xs.min() < 6.0 or ys.max() - ys.min() < 6.0:
 			continue
-		if not line_free(core, cam, Vector2(t.pos.x, t.pos.y), t.pos.z, -1, i):
+		# from 3 cm in front of the tag: from its exact face, rounding sometimes counts its own wall as in the way
+		if not line_free(core, cam, Vector2(t.pos.x, t.pos.y) + n * 0.03, t.pos.z, -1, i):
 			continue
 		out.append({"id": t.id, "corners": px, "range": to_cam.length()})
 	return out

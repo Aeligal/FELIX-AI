@@ -276,7 +276,8 @@ func _capture(n: int, out: String) -> void:
 			var name := "s%d_%06d_%d.png" % [seed_, done, i]
 			imgs[i].save_png(out.path_join(name))
 			var cam := Spec.pose(core.robots[i])
-			f.store_line(JSON.stringify({"file": name, "robot": i, "t": core.t, "cam": [cam.pos.x, cam.pos.y, cam.h, cam.yaw],
+			# scene: frames between two scatters (same robots, light and mounts) are near-copies; camnet holds out whole scenes
+			f.store_line(JSON.stringify({"file": name, "scene": (shot - 1) / 4, "robot": i, "t": core.t, "cam": [cam.pos.x, cam.pos.y, cam.h, cam.yaw],
 				"objects": tr.objects, "tags": tr.tags}))
 			done += 1
 			if done >= n:

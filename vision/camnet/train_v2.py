@@ -2,8 +2,15 @@
 DATA_DIR = a pack (pack_data.py) of frames labelled by labels_v2.gd. Saves OUT.pt whenever the held-out mean F1 improves."""
 import argparse, json, os, time, numpy as np, torch
 from .model import preprocess
-from .data import Frames
+from .data import Frames, split_by_scene
 from . import v2
+
+SPLIT = "scene-v1"   # how held-out frames are chosen; a checkpoint scored on another split has a best that does not compare
+
+
+def resumed_best(st):
+    """The best held-out F1 to beat after resuming: -1 when the state was scored on another split."""
+    return st["best"] if st.get("split") == SPLIT else -1.0
 
 
 def pack_id(data):
@@ -28,16 +35,18 @@ def main():
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
     ap.add_argument("--webcam", action="store_true"); ap.add_argument("--resume", action="store_true")
     ap.add_argument("--gpu-aug", action="store_true", help="brightness / colour / noise on the GPU (CPU-poor machines: Colab)")
+    ap.add_argument("--lens", type=float, default=0.5, help="chance a training frame gets a random real-lens distortion")
     ap.add_argument("--amp", action="store_true", help="float16 mixed precision (CUDA)")
     ap.add_argument("--restart-if-done", action="store_true",
                     help="resumed with its time budget used up: start a new schedule from the trained weights")
     a = ap.parse_args()
     dev = torch.device(a.device)
-    n = len(Frames(a.data))
-    perm = np.random.RandomState(0).permutation(n)
+    every = Frames(a.data)
+    n = len(every)
+    tri, vai = split_by_scene(every.lab, a.val)   # whole scenes held out (a random frame split leaks near-copies)
     kw = dict(targets_fn=v2.targets, is_robot=v2.is_robot)
-    tr = Frames(a.data, perm[a.val:], augment=True, webcam=a.webcam, photometric=not a.gpu_aug, **kw)
-    va = Frames(a.data, perm[:a.val], **kw)
+    tr = Frames(a.data, tri, augment=True, webcam=a.webcam, photometric=not a.gpu_aug, lens=a.lens, **kw)
+    va = Frames(a.data, vai, **kw)
     dl = torch.utils.data.DataLoader(tr, batch_size=a.bs, shuffle=True, num_workers=a.workers, drop_last=True,
                                      persistent_workers=a.workers > 0, pin_memory=dev.type == "cuda")
     net = v2.CamNetV2(a.width).to(dev)
@@ -51,6 +60,9 @@ def main():
         st = torch.load(state, map_location=dev, weights_only=False)
         net.load_state_dict(st["net"]); opt.load_state_dict(st["opt"]); best, epoch, spent = st["best"], st["epoch"], st["spent"]
         print(f"resumed at epoch {epoch}, best {best:.3f}")
+        if resumed_best(st) != best:
+            best = st["best"] = -1.0
+            print("held-out frames are now whole scenes: the old best does not compare, starting over", flush=True)
         if a.restart_if_done:
             best, epoch, spent, fresh = restart(st, pack_id(a.data), a.minutes * 60)
             if fresh:
@@ -86,7 +98,7 @@ def main():
             torch.save({"net": net.state_dict(), "width": a.width, "arch": "v2", "classes": v2.CLASSES, "report": rep, "epoch": epoch}, a.out)
             json.dump(rep, open(a.out + ".report.json", "w"), indent=1)
         torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "best": best, "epoch": epoch, "spent": time.time() - t_start,
-                    "pack": pack_id(a.data)}, state)
+                    "pack": pack_id(a.data), "split": SPLIT}, state)
     print("done, best held-out mean F1", best)
 
 

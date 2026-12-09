@@ -1,5 +1,5 @@
 """Frames + labels -> training targets. A dataset folder = PNGs + labels.jsonl (written by main3d.gd --capture)."""
-import json, os, glob, numpy as np, cv2, torch
+import json, os, re, glob, numpy as np, cv2, torch
 from .model import W, H, STRIDE
 
 OW, OH = W // STRIDE, H // STRIDE
@@ -8,10 +8,11 @@ OW, OH = W // STRIDE, H // STRIDE
 def pack(dirs, out):
     """PNG folders -> one uint8 memmap [N,H,W,3] RGB + a labels list (pickle-free json)."""
     rows = []
-    for d in dirs:
+    for k, d in enumerate(dirs):
         for l in open(os.path.join(d, "labels.jsonl")):
             r = json.loads(l)
             r["path"] = os.path.join(d, r["file"])
+            r["src"] = k
             rows.append(r)
     os.makedirs(out, exist_ok=True)
     mm = np.lib.format.open_memmap(os.path.join(out, "frames.npy"), "w+", np.uint8, (len(rows), H, W, 3))
@@ -19,10 +20,79 @@ def pack(dirs, out):
     for i, r in enumerate(rows):
         im = cv2.imread(r["path"])
         mm[i] = im[:, :, ::-1]
-        keep.append({"objects": r["objects"], "tags": r["tags"], "robot": r["robot"], "cam": r["cam"]})
+        keep.append({"objects": r["objects"], "tags": r["tags"], "robot": r["robot"], "cam": r["cam"],
+                     "file": r["file"], "src": r["src"], "scene": r.get("scene")})   # src + scene: split_by_scene
     mm.flush()
     json.dump(keep, open(os.path.join(out, "labels.json"), "w"))
     print("packed", len(rows), "frames ->", out)
+
+
+def scene_key(r, i, block=200):
+    """Which scene frame i is from: (capture folder, scene) when capture wrote one (main3d.gd: robots, lighting and
+    camera mounts change every 4 shots; the frames in between are near-copies), else a block of `block` consecutive
+    frames (older packs: capture writes frames in order, so a block holds whole scenes but for its two ends)."""
+    return (r.get("src", 0), r["scene"]) if r.get("scene") is not None else ("block", r.get("src", 0), i // block)
+
+
+def split_by_scene(lab, n_val, seed=0):
+    """(train, held-out) frame indices with every scene wholly on one side. A random frame split puts near-copies of
+    training frames in the held-out set and its score flatters the model. Scenes are drawn with a fixed seed (the same
+    split every run, so a resumed score compares) until n_val frames are held out."""
+    keys = [scene_key(r, i) for i, r in enumerate(lab)]
+    count = {}
+    for k in keys:
+        count[k] = count.get(k, 0) + 1
+    groups = sorted(count, key=str)
+    held, n = set(), 0
+    for g in np.random.RandomState(seed).permutation(len(groups)):
+        if n >= n_val:
+            break
+        held.add(groups[g]); n += count[groups[g]]
+    va = np.array([i for i, k in enumerate(keys) if k in held], np.int64)
+    tr = np.array([i for i, k in enumerate(keys) if k not in held], np.int64)
+    return tr, va
+
+
+def distort(img, objs, a, b, dx, dy):
+    """The frame as a real lens bends it, and its labels moved to match: radial distortion around a principal point
+    (dx, dy) px off centre. Output pixel p (radius r from the centre, in half-widths) shows the pinhole frame's point
+    p * (1 + a r^2 + b r^4) * s; a > 0 = barrel (wide lenses: Limelight), a < 0 = pincushion. s zooms in just enough
+    that no corner samples outside the rendered frame. Boxes: their outline is mapped and boxed again, clipped to the
+    frame; an object squeezed below 2 px is dropped. objs are not changed (copies are returned)."""
+    if a == 0 and b == 0 and dx == 0 and dy == 0:
+        return img, [dict(o) for o in objs]
+    cx, cy, R = W / 2 + dx, H / 2 + dy, W / 2
+    f = lambda r2: 1 + a * r2 + b * r2 * r2
+    rc2 = max(((x - cx) ** 2 + (y - cy) ** 2) / R ** 2 for x in (0, W) for y in (0, H))
+    s = 1.0 / max(1.0, f(rc2), *(f(r2) for r2 in np.linspace(0, rc2, 50)))
+    u, v = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
+    nx, ny = (u - cx) / R, (v - cy) / R
+    k = f(nx * nx + ny * ny) * s
+    mx = (cx + nx * k * R - 0.5).astype(np.float32)
+    my = (cy + ny * k * R - 0.5).astype(np.float32)
+    out = cv2.remap(np.ascontiguousarray(img), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+
+    def fwd(px, py):   # pinhole point -> where the lens puts it (Newton on the radius)
+        ux, uy = (px - cx) / R, (py - cy) / R
+        ru = np.hypot(ux, uy)
+        rd = ru / s
+        for _ in range(20):
+            g = s * rd * f(rd * rd) - ru
+            rd = rd - g / (s * (1 + 3 * a * rd * rd + 5 * b * rd ** 4))
+        q = np.where(ru > 1e-9, rd / np.maximum(ru, 1e-9), 1.0 / s)
+        return cx + ux * q * R, cy + uy * q * R
+
+    t = np.linspace(0, 1, 9)
+    res = []
+    for o in objs:
+        x0, y0, x1, y1 = o["box"]
+        px = np.concatenate([x0 + (x1 - x0) * t, np.full(9, x1), x0 + (x1 - x0) * t, np.full(9, x0)])
+        py = np.concatenate([np.full(9, y0), y0 + (y1 - y0) * t, np.full(9, y1), y0 + (y1 - y0) * t])
+        qx, qy = fwd(px, py)
+        bx = [float(np.clip(qx.min(), 0, W)), float(np.clip(qy.min(), 0, H)), float(np.clip(qx.max(), 0, W)), float(np.clip(qy.max(), 0, H))]
+        if bx[2] - bx[0] >= 2 and bx[3] - bx[1] >= 2:
+            res.append({**o, "box": bx})
+    return out, res
 
 
 def gaussian(hm, cx, cy, r):
@@ -88,8 +158,9 @@ def webcam_look(img):
 
 
 class Frames(torch.utils.data.Dataset):
-    def __init__(self, folder, idx=None, augment=False, webcam=False, targets_fn=None, is_robot=None, photometric=True):
+    def __init__(self, folder, idx=None, augment=False, webcam=False, targets_fn=None, is_robot=None, photometric=True, lens=0.0):
         self.folder = folder
+        self.lens = lens       # chance a training frame goes through a random real-lens distortion (distort())
         self.targets_fn = targets_fn or targets                    # v2 (camnet/v2.py) passes its own
         self.is_robot = is_robot or (lambda o: o["cls"] > 0)
         self.webcam = webcam   # extra USB-webcam look (MJPEG stream): blur, JPEG artefacts, gamma, saturation
@@ -123,6 +194,10 @@ class Frames(torch.utils.data.Dataset):
     def __getitem__(self, k):
         i = self.idx[k]
         img = np.array(self.x[i])
+        objs = self.lab[i]["objects"]
+        if self.augment and np.random.rand() < self.lens:
+            img, objs = distort(img, objs, np.random.uniform(-0.05, 0.3), np.random.uniform(0.0, 0.05),
+                                np.random.uniform(-3, 3), np.random.uniform(-3, 3))
         flip = False
         ox = oy = 0
         cw, ch = W, H
@@ -132,7 +207,6 @@ class Frames(torch.utils.data.Dataset):
                 img = img[:, ::-1]
             # a 192x144 crop, centred on a random robot 60% of the time (robots are the rare class), else anywhere
             cw, ch = 192, 144
-            objs = self.lab[i]["objects"]
             rob = [o for o in objs if self.is_robot(o)]
             if rob and np.random.rand() < 0.6:
                 o = rob[np.random.randint(len(rob))]
@@ -153,5 +227,5 @@ class Frames(torch.utils.data.Dataset):
             img = np.clip(img, 0, 255).astype(np.uint8)
             if self.webcam:
                 img = webcam_look(img)
-        t = self.targets_fn(self.lab[i]["objects"], flip, ox, oy, cw, ch)
+        t = self.targets_fn(objs, flip, ox, oy, cw, ch)
         return (torch.from_numpy(np.ascontiguousarray(img)),) + tuple(torch.from_numpy(a) for a in t)

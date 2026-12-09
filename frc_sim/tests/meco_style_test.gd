@@ -80,6 +80,8 @@ func _initialize() -> void:
 		var s := _match(7000000 + k)
 		print("  seed %d: standard %d - MECO-style %d" % [7000000 + k, s[0], s[1]])
 		blue += s[0]; red += s[1]
-	_check(red > blue * 1.3, "MECO-style beats the standard scripted drivers clearly (%.0f vs %.0f)" % [red / 3, blue / 3])
+	# 1.15: 2026-12-09 the labels stopped hiding things behind nearby robots; the standard drivers see more and went
+	# 218 -> 232 a match (MECO-style 288 -> 287), the old 1.3 bar had been passed by 1.32
+	_check(red > blue * 1.15, "MECO-style beats the standard scripted drivers clearly (%.0f vs %.0f)" % [red / 3, blue / 3])
 	print("FAILED %d" % fails if fails else "ALL PASSED")
 	quit(1 if fails else 0)
