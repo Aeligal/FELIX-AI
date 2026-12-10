@@ -8,6 +8,7 @@ extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
 const Piece = preload("res://scripts/piece.gd")
+const Scoring = preload("res://scripts/scoring.gd")
 const Field = preload("res://scripts/field.gd")
 const Fuel = preload("res://scripts/fuel.gd")
 const Robot = preload("res://scripts/robot.gd")
@@ -94,7 +95,7 @@ func phase() -> String:
 	if t < Rules.TRANSITION_END:
 		return "TRANSITION"
 	if t < Rules.ENDGAME_START:
-		return "SHIFT %d" % (int((t - Rules.TRANSITION_END) / Rules.SHIFT_LENGTH) + 1)
+		return "SHIFT %d" % (int((t - Rules.TRANSITION_END) / Scoring.SHIFT_LENGTH) + 1)
 	if t < Rules.MATCH_END:
 		return "END GAME"
 	return "OVER"
@@ -105,13 +106,13 @@ func time_left() -> float:
 
 
 ## Is this alliance's HUB active at time `at`? Both are during AUTO, the TRANSITION SHIFT and END GAME; in
-## SHIFTS 1-4 they alternate, starting with the AUTO winner's HUB inactive.
+## SHIFTS 1-4 they alternate, starting with the AUTO winner's HUB inactive (scoring.gd: shift length, or always open).
 func hub_active(alliance: String, at := -1.0) -> bool:
 	if at < 0.0:
 		at = t
-	if at < Rules.TRANSITION_END or at >= Rules.ENDGAME_START:
+	if at < Rules.TRANSITION_END or at >= Rules.ENDGAME_START or not Scoring.ALTERNATE:
 		return true
-	var shift := int((at - Rules.TRANSITION_END) / Rules.SHIFT_LENGTH)   # 0..3
+	var shift := int((at - Rules.TRANSITION_END) / Scoring.SHIFT_LENGTH)   # 0..3 in 2026
 	var inactive_first := alliance == (first_inactive if first_inactive != "" else "blue")
 	return (shift % 2 == 1) == inactive_first
 
@@ -148,19 +149,21 @@ func step(commands: Array) -> void:
 		over = true
 
 
-## Returns the points this FUEL earned.
+## Returns the points this FUEL earned (scoring.gd: points per piece, AUTO bonus, inactive HUB penalty).
 func _score_fuel(hub: String) -> int:
 	var s: Dictionary = score[hub]
+	var pts: int = Scoring.PIECE_POINTS
 	if t <= Rules.AUTO_END + Rules.AUTO_SCORING_GRACE:
 		s.auto_fuel += 1
 		auto_fuel[hub] += 1
+		pts *= Scoring.AUTO_MULT
 	elif hub_active(hub) or hub_active(hub, t - Rules.INACTIVE_GRACE):
 		s.teleop_fuel += 1
 	else:
 		s.inactive_fuel += 1
-		return 0
-	s.total += Rules.FUEL_POINTS
-	return Rules.FUEL_POINTS
+		pts = Scoring.INACTIVE_POINTS
+	s.total += pts
+	return pts
 
 
 ## The known field for this robot's size (shared by every robot of that size).
@@ -243,9 +246,9 @@ func _climb(r, level: int) -> void:
 						others += 1
 				if others < Rules.TOWER_AUTO_L1_MAX_ROBOTS:
 					r.climbed_in_auto = true
-					stats[robots.find(r)].climb_points += Rules.TOWER_AUTO_L1
-					score[r.alliance].tower += Rules.TOWER_AUTO_L1
-					score[r.alliance].total += Rules.TOWER_AUTO_L1
+					stats[robots.find(r)].climb_points += Scoring.tower_auto()
+					score[r.alliance].tower += Scoring.tower_auto()
+					score[r.alliance].total += Scoring.tower_auto()
 		return
 	# A robot that climbed in AUTO comes back down for TELEOP (it may climb again in END GAME).
 	if r.climbed > 0 and r.climbed_in_auto and t >= Rules.AUTO_END and t < Rules.ENDGAME_START:
@@ -268,7 +271,7 @@ func _climb(r, level: int) -> void:
 func _final_tower_points() -> void:
 	for r in robots:
 		if r.climbed > 0:   # (a robot that climbed in AUTO came down for TELEOP; this is its END GAME climb)
-			var pts: int = Rules.TOWER_TELEOP[r.climbed - 1]
+			var pts: int = Scoring.tower_teleop(r.climbed)
 			stats[robots.find(r)].climb_points += pts
 			score[r.alliance].tower += pts
 			score[r.alliance].total += pts

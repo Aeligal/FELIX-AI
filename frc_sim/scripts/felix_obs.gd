@@ -19,11 +19,12 @@ const KnownMap = preload("res://scripts/known_map.gd")
 const VisionUnit = preload("res://scripts/vision/vision_unit.gd")
 const Spec = preload("res://scripts/vision/camera_spec.gd")
 const Piece = preload("res://scripts/piece.gd")
+const Scoring = preload("res://scripts/scoring.gd")
 
 const BASE_SIZE := 104        # the first 104 numbers: unchanged layout (older models read only these)
 const VISION_EXTRA := 38      # appended: heading, predicted path and uncertainty of the 5 nearest robots, camera status
 const ROBOT_EXTRA := 8        # appended: the robot it drives this match (FELIX_ROBOT=random: a different one each match)
-const GAME_EXTRA := 4         # appended: the game piece of this match (FELIX_PIECES=random: a different one each match)
+const GAME_EXTRA := 10        # appended: the game piece (4) and the scoring rules (6) of this match (FELIX_PIECES / FELIX_RULES=random)
 const OBS_SIZE := BASE_SIZE + VISION_EXTRA + ROBOT_EXTRA + GAME_EXTRA
 const VIS_CLEAR_RANGE := 4.0   # m: the ball memory is only cleared where the camera finds balls reliably
 const ACTION_SIZE := 7        # felix_pilot.gd: six behaviour scores + a lane
@@ -96,7 +97,7 @@ func observe(core) -> PackedFloat32Array:
 	var diff: float = float(core.score[a].total - core.score[other].total)
 	o.append_array([core.time_left() / Rules.MATCH_END, 1.0 if core.t < Rules.AUTO_END else 0.0,
 		1.0 if core.t >= Rules.ENDGAME_START else 0.0, 1.0 if core.hub_active(a) else 0.0,
-		1.0 if core.hub_active(a, core.t + 2.0) else 0.0, clampf(change / Rules.SHIFT_LENGTH, 0.0, 1.0), clampf(diff / 100.0, -1.0, 1.0)])
+		1.0 if core.hub_active(a, core.t + 2.0) else 0.0, clampf(change / Scoring.SHIFT_LENGTH, 0.0, 1.0), clampf(diff / 100.0, -1.0, 1.0)])
 	# Known-map routes (5 x 3): next-step direction in the robot frame, route length / 20 m.
 	var km = core.known_map(r)
 	for t in KnownMap.TARGETS:
@@ -263,6 +264,10 @@ func observe(core) -> PackedFloat32Array:
 	# The game piece (4): its size, how soon it stops on the carpet (balls roll on, cubes slide to a stop), how many
 	# are on the field, how many fit in a robot compared with 2026's FUEL.
 	o.append_array([Piece.DIAMETER / Piece.MAX_DIAMETER, Piece.ROLL_DECEL / 8.0, float(Piece.TOTAL) / Rules.FUEL_TOTAL, Piece.CAP_SCALE / 2.0])
+	# The scoring rules (6): points per piece, the AUTO bonus, the shift length, whether the HUBS alternate, the
+	# inactive-HUB penalty, the TOWER points (0 when climbing does not count).
+	o.append_array([Scoring.PIECE_POINTS / 5.0, Scoring.AUTO_MULT / 3.0, Scoring.SHIFT_LENGTH / 40.0, 1.0 if Scoring.ALTERNATE else 0.0,
+		float(Scoring.INACTIVE_POINTS), Scoring.TOWER_SCALE / 2.0 if Scoring.CLIMB_ON else 0.0])
 	assert(o.size() == OBS_SIZE)
 	return o
 

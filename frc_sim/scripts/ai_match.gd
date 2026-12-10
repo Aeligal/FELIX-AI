@@ -17,6 +17,7 @@ const FelixPilot = preload("res://scripts/felix_pilot.gd")
 const Meco = preload("res://scripts/meco_style_brain.gd")
 const RandomRobot = preload("res://scripts/random_robot.gd")
 const Piece = preload("res://scripts/piece.gd")
+const Scoring = preload("res://scripts/scoring.gd")
 
 const PROTOCOL := 1
 const CONTROL_HZ := 5                # strategy decisions per second (the coded skills drive every tick)
@@ -40,6 +41,7 @@ func handle(line: String) -> String:
 				"action_size": FelixPilot.ACTION_SIZE, "robots": 6, "control_hz": CONTROL_HZ})
 		"reset":
 			_choose_piece(int(msg.get("seed", 1)))
+			_choose_rules(int(msg.get("seed", 1)))
 			core.reset(int(msg.get("seed", 1)))
 			var mode := OS.get_environment("FELIX_SCRIPTED")
 			meco = mode == "meco" or (mode == "mix" and int(msg.get("seed", 1)) % 2 == 1)
@@ -47,6 +49,8 @@ func handle(line: String) -> String:
 			_apply_robot_profile(msg.get("felix", [0, 1, 2, 3, 4, 5]), int(msg.get("seed", 1)))
 			for r in core.robots:
 				r.capacity = maxi(2, int(round(r.capacity * Piece.CAP_SCALE)))   # a robot holds fewer big pieces
+				if not core.climbing_enabled:
+					r.climb_levels = 0   # realism skills and robot profiles set a climb level after core.reset cleared it
 			felix.assign(msg.get("felix", [0, 1, 2, 3, 4, 5]).map(func(x): return int(x)))
 			obs = []
 			brains = []
@@ -114,6 +118,18 @@ func _choose_piece(seed: int) -> void:
 	rr.seed = seed * 15485863 + 11
 	if rr.randf() >= 0.25:
 		Piece.randomize(rr)
+
+
+## FELIX_RULES=random (environment): different scoring rules every match (scoring.gd); one match in four 2026's,
+## so that game stays learnt. Unset: 2026's. Climbing counts only when the drawn rules say so.
+func _choose_rules(seed: int) -> void:
+	Scoring.use_default()
+	if OS.get_environment("FELIX_RULES") == "random":
+		var rr := RandomNumberGenerator.new()
+		rr.seed = seed * 32452843 + 5
+		if rr.randf() >= 0.25:
+			Scoring.randomize(rr)
+	core.climbing_enabled = Scoring.CLIMB_ON
 
 
 ## FELIX_ROBOT=NAME: F.E.L.I.X.'s robots are assets/robots/NAME.json. FELIX_ROBOT=random: each of them gets its own

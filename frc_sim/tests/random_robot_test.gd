@@ -59,8 +59,9 @@ func _initialize() -> void:
 	r.intake_back = true
 	var o2: Array = Array(fo.observe(core))
 	_check(o1.size() == FelixObs.OBS_SIZE and o2.size() == FelixObs.OBS_SIZE, "observation size")
-	var tail1 := o1.slice(FelixObs.OBS_SIZE - FelixObs.ROBOT_EXTRA)
-	var tail2 := o2.slice(FelixObs.OBS_SIZE - FelixObs.ROBOT_EXTRA)
+	var at := FelixObs.BASE_SIZE + FelixObs.VISION_EXTRA   # the robot block comes after the vision extras
+	var tail1 := o1.slice(at, at + FelixObs.ROBOT_EXTRA)
+	var tail2 := o2.slice(at, at + FelixObs.ROBOT_EXTRA)
 	_check(tail1 != tail2, "its specs are in its observation")
 	print("random_robot_test: ", "PASS" if fails == 0 else "%d FAIL" % fails)
 	quit(1 if fails else 0)
