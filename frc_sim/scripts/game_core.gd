@@ -7,6 +7,7 @@
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
+const Piece = preload("res://scripts/piece.gd")
 const Field = preload("res://scripts/field.gd")
 const Fuel = preload("res://scripts/fuel.gd")
 const Robot = preload("res://scripts/robot.gd")
@@ -221,8 +222,8 @@ func _shoot(r, want: bool, speed: float) -> void:
 			speed = r.shot_speed_range.y
 	speed = clampf(speed, r.shot_speed_range.x, r.shot_speed_range.y)
 	# Real shooters are not perfect: a little spread in direction and exit speed.
-	dir = dir.rotated(rng.randfn(0.0, SHOT_SPREAD_ANGLE * r.spread_scale))
-	speed *= 1.0 + rng.randfn(0.0, SHOT_SPREAD_SPEED * r.spread_scale)
+	dir = dir.rotated(rng.randfn(0.0, SHOT_SPREAD_ANGLE * r.spread_scale * Piece.SPREAD))
+	speed *= 1.0 + rng.randfn(0.0, SHOT_SPREAD_SPEED * r.spread_scale * Piece.SPREAD)
 	var i: int = r.held.pop_back()
 	var horiz: Vector2 = dir * speed * cos(r.hood_angle) + r.vel
 	fuel.launch(i, muzzle, r.shot_height, horiz, speed * sin(r.hood_angle), r.alliance, k)
@@ -317,8 +318,8 @@ func _robot_contacts() -> void:
 func _robots_and_fuel() -> void:
 	for r in robots:
 		r.intake_cooldown -= DT
-		var rr: float = r.radius() + Rules.FUEL_RADIUS
-		var box := Rect2(r.pos - Vector2.ONE * (rr + Rules.FUEL_DIAMETER), Vector2.ONE * 2.0 * (rr + Rules.FUEL_DIAMETER))
+		var rr: float = r.radius() + Piece.RADIUS
+		var box := Rect2(r.pos - Vector2.ONE * (rr + Piece.DIAMETER), Vector2.ONE * 2.0 * (rr + Piece.DIAMETER))
 		for i in fuel.n:
 			if fuel.state[i] != Fuel.FLOOR or not box.has_point(fuel.pos[i]):
 				continue
@@ -393,7 +394,7 @@ func _outposts() -> void:
 		for i in fuel.n:
 			if fuel.state[i] == Fuel.CHUTE and fuel.owner[i] == a:
 				var s := Rules.side(a)
-				fuel.drop(i, c + Vector2(s * (Rules.FUEL_RADIUS + 0.06), 0.0), Vector2(s * 1.2, 0.0))
+				fuel.drop(i, c + Vector2(s * (Piece.RADIUS + 0.06), 0.0), Vector2(s * 1.2, 0.0))
 				fuel.owner[i] = ""
 				_outpost_timer[a] = OUTPOST_FEED_INTERVAL
 				break

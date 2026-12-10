@@ -1,18 +1,17 @@
-## All 504 FUEL balls: on the floor (rolling, pushed, bouncing off walls and each other), in the air
+## All the FUEL (the game piece, piece.gd: 504 balls in 2026): on the floor (rolling, pushed, bouncing off walls and each other), in the air
 ## (launched: 3D ballistic flight, scored through a HUB's top opening), inside a HUB (released through one
 ## of its 4 exits into the NEUTRAL ZONE), held by a robot, or waiting in an OUTPOST chute.
 ## Balls at rest sleep (no work) until something touches them.
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
+const Piece = preload("res://scripts/piece.gd")
 const Field = preload("res://scripts/field.gd")
 
 enum { FLOOR, AIR, IN_HUB, HELD, CHUTE }
 
 const GRAVITY := 9.81
-const ROLL_DECEL := 1.2          # m/s^2 rolling friction on carpet
-const WALL_BOUNCE := 0.45        # speed kept after hitting a wall or field element
-const LAND_KEEP := 0.5           # horizontal speed kept when landing
+# carpet friction, wall bounce and landing: Piece.ROLL_DECEL, WALL_BOUNCE, LAND_KEEP (they depend on the game piece)
 const HUB_HOLD := 0.8            # s inside the HUB before it comes out of an exit
 const EXIT_SPEED := Vector2(2.5, 5.0)   # m/s: released FUEL spreads into the NEUTRAL ZONE (manual 5.4)
 const EXIT_ANGLE := 1.0                 # rad either side of straight out
@@ -59,11 +58,11 @@ func _alloc(count: int) -> void:
 ## rest in the NEUTRAL ZONE box. Returns the indices of the preloaded balls, per robot index.
 func stage(field: Field, robots_preload: Array[int], seed: int) -> Array:
 	rng.seed = seed
-	_alloc(Rules.FUEL_TOTAL)
+	_alloc(Piece.TOTAL)
 	var k := 0
 	for a in ["blue", "red"]:
 		var d: Rect2 = field.depots[a]
-		k = _grid_fill(k, d.grow(-Rules.FUEL_RADIUS), Rules.FUEL_PER_DEPOT)
+		k = _grid_fill(k, d.grow(-Piece.RADIUS), Rules.FUEL_PER_DEPOT)
 		for i in Rules.FUEL_PER_OUTPOST:
 			state[k] = CHUTE
 			owner[k] = a
@@ -77,7 +76,7 @@ func stage(field: Field, robots_preload: Array[int], seed: int) -> Array:
 			k += 1
 		held.append(mine)
 	var box := Rect2(Rules.CENTER - Rules.NEUTRAL_BOX / 2.0, Rules.NEUTRAL_BOX)
-	k = _grid_fill(k, box.grow(-Rules.FUEL_RADIUS), n - k)
+	k = _grid_fill(k, box.grow(-Piece.RADIUS), n - k)
 	return held
 
 
@@ -148,7 +147,7 @@ func _fly(i: int, dt: float, field: Field) -> void:
 		var c := hub.get_center()
 		# Into the top opening: coming down through the opening height, inside the opening.
 		if z0 >= Rules.HUB_OPENING_HEIGHT and z[i] < Rules.HUB_OPENING_HEIGHT \
-				and pos[i].distance_to(c) < Rules.HUB_OPENING_RADIUS - Rules.FUEL_RADIUS:
+				and pos[i].distance_to(c) < Rules.HUB_OPENING_RADIUS - Piece.RADIUS:
 			state[i] = IN_HUB
 			timer[i] = HUB_HOLD
 			scored.append([a, shooter[i]])
@@ -156,19 +155,19 @@ func _fly(i: int, dt: float, field: Field) -> void:
 			pos[i] = c
 			return
 		# Against the HUB's sides (below the opening): bounce back.
-		if z[i] < Rules.HUB_OPENING_HEIGHT and hub.grow(Rules.FUEL_RADIUS).has_point(pos[i]):
-			var r: Array = Field.push_out(pos[i], Rules.FUEL_RADIUS, [hub])
+		if z[i] < Rules.HUB_OPENING_HEIGHT and hub.grow(Piece.RADIUS).has_point(pos[i]):
+			var r: Array = Field.push_out(pos[i], Piece.RADIUS, [hub])
 			pos[i] = r[0]
 			if r[1] != Vector2.ZERO:
-				vel[i] = vel[i].bounce(r[1]) * WALL_BOUNCE
-	var r2: Array = Field.push_out(pos[i], Rules.FUEL_RADIUS, _no_rects)   # walls (guardrails are 20 in tall)
+				vel[i] = vel[i].bounce(r[1]) * Piece.WALL_BOUNCE
+	var r2: Array = Field.push_out(pos[i], Piece.RADIUS, _no_rects)   # walls (guardrails are 20 in tall)
 	if r2[1] != Vector2.ZERO and z[i] < 0.5:
 		pos[i] = r2[0]
-		vel[i] = vel[i].bounce(r2[1]) * WALL_BOUNCE
-	if z[i] <= Rules.FUEL_RADIUS:
+		vel[i] = vel[i].bounce(r2[1]) * Piece.WALL_BOUNCE
+	if z[i] <= Piece.RADIUS:
 		z[i] = 0.0
 		state[i] = FLOOR
-		vel[i] *= LAND_KEEP
+		vel[i] *= Piece.LAND_KEEP
 		awake[i] = 1
 
 
@@ -178,7 +177,7 @@ func _exit_hub(i: int, field: Field) -> void:
 	var s := Rules.side(owner[i])
 	var k := rng.randi_range(0, Rules.HUB_EXITS - 1)
 	var y := hub.position.y + (k + 0.5) * hub.size.y / Rules.HUB_EXITS
-	var x := (hub.end.x if s > 0.0 else hub.position.x) + s * (Rules.FUEL_RADIUS + 0.02)
+	var x := (hub.end.x if s > 0.0 else hub.position.x) + s * (Piece.RADIUS + 0.02)
 	var ang := rng.randf_range(-EXIT_ANGLE, EXIT_ANGLE)
 	var speed := rng.randf_range(EXIT_SPEED.x, EXIT_SPEED.y)
 	drop(i, Vector2(x, y), Vector2(s * cos(ang), sin(ang)) * speed)
@@ -193,17 +192,17 @@ func _roll(i: int, dt: float, field: Field) -> void:
 		vel[i] = Vector2.ZERO
 		awake[i] = 0
 		return
-	vel[i] = v * maxf(0.0, sp - ROLL_DECEL * dt) / sp
+	vel[i] = v * maxf(0.0, sp - Piece.ROLL_DECEL * dt) / sp
 	pos[i] += vel[i] * dt
-	var r: Array = Field.push_out(pos[i], Rules.FUEL_RADIUS, field.solids)
+	var r: Array = Field.push_out(pos[i], Piece.RADIUS, field.solids)
 	if r[1] != Vector2.ZERO:
 		pos[i] = r[0]
-		vel[i] = vel[i].bounce(r[1]) * WALL_BOUNCE
+		vel[i] = vel[i].bounce(r[1]) * Piece.WALL_BOUNCE
 
 
 ## Overlapping floor balls push apart; a moving ball shares its speed with the one it hits.
 func _ball_contacts(grid: Dictionary) -> void:
-	var d2 := Rules.FUEL_DIAMETER * Rules.FUEL_DIAMETER
+	var d2 := Piece.DIAMETER * Piece.DIAMETER
 	for key in grid:
 		var cx: int = key / 1000
 		var cy: int = key % 1000
@@ -223,7 +222,7 @@ func _ball_contacts(grid: Dictionary) -> void:
 							continue
 						var l := sqrt(l2)
 						var nrm := d / l
-						var push := (Rules.FUEL_DIAMETER - l) / 2.0
+						var push := (Piece.DIAMETER - l) / 2.0
 						pos[i] -= nrm * push
 						pos[j] += nrm * push
 						# Exchange the speed along the contact normal (equal masses).

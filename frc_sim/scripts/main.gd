@@ -18,6 +18,7 @@
 extends Node2D
 
 const Rules = preload("res://scripts/rules.gd")
+const Piece = preload("res://scripts/piece.gd")
 const GameCore = preload("res://scripts/game_core.gd")
 const Fuel = preload("res://scripts/fuel.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")
@@ -303,7 +304,7 @@ func _draw() -> void:
 	_text(_p(Vector2(Rules.FIELD_LENGTH - 2.2, Rules.FIELD_WIDTH)) + Vector2(0, 18), "RED alliance wall", 13, RED)
 	# FUEL: floor balls, then flying ones (bigger the higher they are, with a shadow).
 	var fu = core.fuel
-	var rpx := Rules.FUEL_RADIUS * SCALE
+	var rpx := Piece.RADIUS * SCALE
 	for i in fu.n:
 		if fu.state[i] == Fuel.FLOOR:
 			_ball(_p(fu.pos[i]), rpx, FUEL_COLOR)

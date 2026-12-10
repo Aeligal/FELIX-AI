@@ -4,6 +4,7 @@
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
+const Piece = preload("res://scripts/piece.gd")
 const Field = preload("res://scripts/field.gd")
 
 var alliance := "blue"
@@ -132,7 +133,7 @@ func intake_rect_contains(p: Vector2) -> bool:
 	var rel := p - pos
 	var ahead := rel.dot(intake_dir())
 	var side := rel.dot(right_dir())
-	return ahead > half_size - 0.05 and ahead < half_size + Rules.FUEL_DIAMETER and absf(side) < intake_width / 2.0
+	return ahead > half_size - 0.05 and ahead < half_size + Piece.DIAMETER and absf(side) < intake_width / 2.0
 
 
 ## Exit speed that drops FUEL into the HUB opening from distance d (no drag), or -1 if out of range.

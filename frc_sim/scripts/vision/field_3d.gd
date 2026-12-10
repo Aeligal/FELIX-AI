@@ -6,6 +6,7 @@
 extends Node3D
 
 const Rules = preload("res://scripts/rules.gd")
+const Piece = preload("res://scripts/piece.gd")
 const Fuel = preload("res://scripts/fuel.gd")
 const Spec = preload("res://scripts/vision/camera_spec.gd")
 const TagLayout = preload("res://scripts/vision/tag_layout.gd")
@@ -123,8 +124,8 @@ func build(game_core, with_cameras := true) -> void:
 	_add_tags()
 	# FUEL: one MultiMesh for all 504.
 	var sm := SphereMesh.new()
-	sm.radius = Rules.FUEL_RADIUS
-	sm.height = Rules.FUEL_DIAMETER
+	sm.radius = Piece.RADIUS
+	sm.height = Piece.DIAMETER
 	sm.radial_segments = 10
 	sm.rings = 5
 	_fuel_mm = MultiMesh.new()
@@ -282,7 +283,7 @@ func sync_state() -> void:
 	for i in fu.n:
 		var st: int = fu.state[i]
 		if st == Fuel.FLOOR:
-			_fuel_mm.set_instance_transform(i, Transform3D(Basis(), Vector3(fu.pos[i].x, Rules.FUEL_RADIUS, fu.pos[i].y)))
+			_fuel_mm.set_instance_transform(i, Transform3D(Basis(), Vector3(fu.pos[i].x, Piece.RADIUS, fu.pos[i].y)))
 		elif st == Fuel.AIR:
 			_fuel_mm.set_instance_transform(i, Transform3D(Basis(), Vector3(fu.pos[i].x, fu.z[i], fu.pos[i].y)))
 		else:

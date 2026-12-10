@@ -13,6 +13,7 @@
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
+const Piece = preload("res://scripts/piece.gd")
 const Fuel = preload("res://scripts/fuel.gd")
 const Spec = preload("res://scripts/vision/camera_spec.gd")
 const Labels = preload("res://scripts/vision/labels.gd")
@@ -58,9 +59,9 @@ static func frame_truth(core, i: int, items: Array = [], min_px := 2.0) -> Dicti
 	for o in v1.objects:
 		var n: Dictionary = o.duplicate()
 		if o.cls == 0:
-			n.cls = 0
-			n.color = _hsv(FUEL_COLOR)
-			n.size = Rules.FUEL_DIAMETER
+			n.cls = Piece.SHAPE
+			n.color = _hsv(Piece.COLOR)
+			n.size = Piece.DIAMETER
 		else:
 			n.cls = ROBOT_BLUE if o.cls == 1 else ROBOT_RED
 			n.color = [0.0, 0.0, 0.0]

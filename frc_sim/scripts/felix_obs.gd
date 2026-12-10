@@ -10,7 +10,7 @@
 ## of all chasing the same thing, each robot also knows which robot it is (1-3: roles agreed before a match are
 ## allowed) and, from what it sees, whether an ally is closer than itself to each place and to the ball it is
 ## about to take, and whether it is bumping into an ally (values 87-96); values 97-102 are its current behaviour
-## and 103 its own FUEL capacity (random 15-40 every match). After the vision extras: the robot it drives (ROBOT_EXTRA).
+## and 103 its own FUEL capacity (random 15-40 every match). After the vision extras: the robot it drives (ROBOT_EXTRA), then the game piece (GAME_EXTRA).
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
@@ -18,11 +18,13 @@ const Fuel = preload("res://scripts/fuel.gd")
 const KnownMap = preload("res://scripts/known_map.gd")
 const VisionUnit = preload("res://scripts/vision/vision_unit.gd")
 const Spec = preload("res://scripts/vision/camera_spec.gd")
+const Piece = preload("res://scripts/piece.gd")
 
 const BASE_SIZE := 104        # the first 104 numbers: unchanged layout (older models read only these)
 const VISION_EXTRA := 38      # appended: heading, predicted path and uncertainty of the 5 nearest robots, camera status
 const ROBOT_EXTRA := 8        # appended: the robot it drives this match (FELIX_ROBOT=random: a different one each match)
-const OBS_SIZE := BASE_SIZE + VISION_EXTRA + ROBOT_EXTRA
+const GAME_EXTRA := 4         # appended: the game piece of this match (FELIX_PIECES=random: a different one each match)
+const OBS_SIZE := BASE_SIZE + VISION_EXTRA + ROBOT_EXTRA + GAME_EXTRA
 const VIS_CLEAR_RANGE := 4.0   # m: the ball memory is only cleared where the camera finds balls reliably
 const ACTION_SIZE := 7        # felix_pilot.gd: six behaviour scores + a lane
 const CAMERA_FOV := deg_to_rad(120.0)
@@ -258,6 +260,9 @@ func observe(core) -> PackedFloat32Array:
 	# turret, intake at the back. Capacity is value 103. Older models read none of these (their weights start at 0).
 	o.append_array([r.max_speed / 5.0, r.max_accel / 10.0, r.max_turn / 7.0, r.shot_rate / 10.0, r.max_shot_range / 6.0,
 		r.climb_levels / 3.0, 1.0 if r.turret else 0.0, 1.0 if r.intake_back else 0.0])
+	# The game piece (4): its size, how soon it stops on the carpet (balls roll on, cubes slide to a stop), how many
+	# are on the field, how many fit in a robot compared with 2026's FUEL.
+	o.append_array([Piece.DIAMETER / Piece.MAX_DIAMETER, Piece.ROLL_DECEL / 8.0, float(Piece.TOTAL) / Rules.FUEL_TOTAL, Piece.CAP_SCALE / 2.0])
 	assert(o.size() == OBS_SIZE)
 	return o
 

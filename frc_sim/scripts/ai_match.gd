@@ -16,6 +16,7 @@ const BotBrain = preload("res://scripts/bot_brain.gd")
 const FelixPilot = preload("res://scripts/felix_pilot.gd")
 const Meco = preload("res://scripts/meco_style_brain.gd")
 const RandomRobot = preload("res://scripts/random_robot.gd")
+const Piece = preload("res://scripts/piece.gd")
 
 const PROTOCOL := 1
 const CONTROL_HZ := 5                # strategy decisions per second (the coded skills drive every tick)
@@ -38,11 +39,14 @@ func handle(line: String) -> String:
 			return JSON.stringify({"ok": true, "protocol": PROTOCOL, "obs_size": FelixObs.OBS_SIZE,
 				"action_size": FelixPilot.ACTION_SIZE, "robots": 6, "control_hz": CONTROL_HZ})
 		"reset":
+			_choose_piece(int(msg.get("seed", 1)))
 			core.reset(int(msg.get("seed", 1)))
 			var mode := OS.get_environment("FELIX_SCRIPTED")
 			meco = mode == "meco" or (mode == "mix" and int(msg.get("seed", 1)) % 2 == 1)
 			_apply_realism(int(msg.get("seed", 1)), msg.get("felix", [0, 1, 2, 3, 4, 5]))
 			_apply_robot_profile(msg.get("felix", [0, 1, 2, 3, 4, 5]), int(msg.get("seed", 1)))
+			for r in core.robots:
+				r.capacity = maxi(2, int(round(r.capacity * Piece.CAP_SCALE)))   # a robot holds fewer big pieces
 			felix.assign(msg.get("felix", [0, 1, 2, 3, 4, 5]).map(func(x): return int(x)))
 			obs = []
 			brains = []
@@ -100,6 +104,18 @@ func handle(line: String) -> String:
 ## FELIX_REALISM=1 (environment of the simulator): every robot that F.E.L.I.X. does not drive becomes a team of random
 ## skill drawn from the distribution calibrated on the 2026 matches (realism/skill.json), possibly breaking down;
 ## F.E.L.I.X.'s own robots keep the default specs (FELIX_REALISM_FELIX_FAIL = chance scale of FELIX breaking down).
+## FELIX_PIECES=random (environment): a different game piece every match (piece.gd); one match in four the 2026 FUEL,
+## so that game stays learnt. Unset: always the 2026 FUEL.
+func _choose_piece(seed: int) -> void:
+	Piece.use_default()
+	if OS.get_environment("FELIX_PIECES") != "random":
+		return
+	var rr := RandomNumberGenerator.new()
+	rr.seed = seed * 15485863 + 11
+	if rr.randf() >= 0.25:
+		Piece.randomize(rr)
+
+
 ## FELIX_ROBOT=NAME: F.E.L.I.X.'s robots are assets/robots/NAME.json. FELIX_ROBOT=random: each of them gets its own
 ## random robot every match (random_robot.gd); random:NAME: one match in four all are NAME, the others random.
 func _apply_robot_profile(felix_list: Array, seed := 1) -> void:

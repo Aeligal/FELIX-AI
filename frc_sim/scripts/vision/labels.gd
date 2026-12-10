@@ -4,6 +4,7 @@
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
+const Piece = preload("res://scripts/piece.gd")
 const Fuel = preload("res://scripts/fuel.gd")
 const Spec = preload("res://scripts/vision/camera_spec.gd")
 const TagLayout = preload("res://scripts/vision/tag_layout.gd")
@@ -130,11 +131,11 @@ static func frame_truth(core, i: int, min_px := 2.0) -> Dictionary:
 		var st: int = fu.state[k]
 		if st != Fuel.FLOOR and st != Fuel.AIR:
 			continue
-		var h: float = Rules.FUEL_RADIUS if st == Fuel.FLOOR else fu.z[k]
+		var h: float = Piece.RADIUS if st == Fuel.FLOOR else fu.z[k]
 		var rng: float = cam.pos.distance_to(fu.pos[k])
 		if rng > Spec.BALL_RANGE or rng < 0.15:
 			continue
-		var rad := Rules.FUEL_RADIUS
+		var rad := Piece.RADIUS
 		var c3 := Vector3(fu.pos[k].x, fu.pos[k].y, h)
 		var ctr := Spec.project(cam, c3)
 		if ctr.z <= 0.05:
