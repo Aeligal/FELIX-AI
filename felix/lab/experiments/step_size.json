@@ -1,0 +1,41 @@
+{
+  "name": "step_size",
+  "question": "Does a full step (1.0) learn faster than the half step (0.5) with the paired rule?",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "generations": 60,
+  "final_checks": 3,
+  "baseline": "step_0.5",
+  "base": {
+    "servers": 9,
+    "matches": 54,
+    "sigma": 0.03,
+    "step_size": 0.5,
+    "recombine": "pairs",
+    "eval_every": 10,
+    "eval_matches": 18,
+    "init": "models/lab_start.txt",
+    "opponent": "models/frc_frozen_gen150.txt",
+    "env": {
+      "FELIX_REALISM": "1",
+      "FELIX_REALISM_FELIX_FAIL": "0.5",
+      "FELIX_ROBOT": "random",
+      "FELIX_PIECES": "random",
+      "FELIX_RULES": "random",
+      "FELIX_SCRIPTED": "mix",
+      "FELIX_PREDICTOR": ""
+    }
+  },
+  "arms": {
+    "step_0.5": {},
+    "step_1.0": {
+      "step_size": 1.0
+    }
+  }
+}

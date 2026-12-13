@@ -1,0 +1,36 @@
+{
+  "name": "smoke",
+  "question": "Does the laboratory work on this machine? (2 generations, 1 seed: proves nothing about training.)",
+  "seeds": [
+    1
+  ],
+  "generations": 2,
+  "final_checks": 1,
+  "baseline": "a",
+  "base": {
+    "servers": 9,
+    "matches": 18,
+    "sigma": 0.03,
+    "step_size": 0.5,
+    "recombine": "pairs",
+    "eval_every": 1,
+    "eval_matches": 9,
+    "init": "models/lab_start.txt",
+    "opponent": "models/frc_frozen_gen150.txt",
+    "env": {
+      "FELIX_REALISM": "1",
+      "FELIX_REALISM_FELIX_FAIL": "0.5",
+      "FELIX_ROBOT": "random",
+      "FELIX_PIECES": "random",
+      "FELIX_RULES": "random",
+      "FELIX_SCRIPTED": "mix",
+      "FELIX_PREDICTOR": ""
+    }
+  },
+  "arms": {
+    "a": {},
+    "b": {
+      "step_size": 1.0
+    }
+  }
+}

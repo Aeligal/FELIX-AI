@@ -1,0 +1,44 @@
+{
+  "name": "mutation_strength",
+  "question": "Which noise size (sigma) of the variants learns fastest?",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "generations": 60,
+  "final_checks": 3,
+  "baseline": "sigma_0.03",
+  "base": {
+    "servers": 9,
+    "matches": 54,
+    "sigma": 0.03,
+    "step_size": 0.5,
+    "recombine": "pairs",
+    "eval_every": 10,
+    "eval_matches": 18,
+    "init": "models/lab_start.txt",
+    "opponent": "models/frc_frozen_gen150.txt",
+    "env": {
+      "FELIX_REALISM": "1",
+      "FELIX_REALISM_FELIX_FAIL": "0.5",
+      "FELIX_ROBOT": "random",
+      "FELIX_PIECES": "random",
+      "FELIX_RULES": "random",
+      "FELIX_SCRIPTED": "mix",
+      "FELIX_PREDICTOR": ""
+    }
+  },
+  "arms": {
+    "sigma_0.03": {},
+    "sigma_0.015": {
+      "sigma": 0.015
+    },
+    "sigma_0.06": {
+      "sigma": 0.06
+    }
+  }
+}

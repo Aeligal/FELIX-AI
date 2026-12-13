@@ -1,0 +1,48 @@
+{
+  "name": "population",
+  "question": "Same number of training matches (3240), spent as few big generations or many small ones: which learns more? (Checks every 540 matches in every arm; compare final values, not the curves generation by generation.)",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "generations": 60,
+  "final_checks": 3,
+  "baseline": "matches_54",
+  "base": {
+    "servers": 9,
+    "matches": 54,
+    "sigma": 0.03,
+    "step_size": 0.5,
+    "recombine": "pairs",
+    "eval_every": 10,
+    "eval_matches": 18,
+    "init": "models/lab_start.txt",
+    "opponent": "models/frc_frozen_gen150.txt",
+    "env": {
+      "FELIX_REALISM": "1",
+      "FELIX_REALISM_FELIX_FAIL": "0.5",
+      "FELIX_ROBOT": "random",
+      "FELIX_PIECES": "random",
+      "FELIX_RULES": "random",
+      "FELIX_SCRIPTED": "mix",
+      "FELIX_PREDICTOR": ""
+    }
+  },
+  "arms": {
+    "matches_54": {},
+    "matches_18": {
+      "matches": 18,
+      "generations": 180,
+      "eval_every": 30
+    },
+    "matches_108": {
+      "matches": 108,
+      "generations": 30,
+      "eval_every": 5
+    }
+  }
+}
