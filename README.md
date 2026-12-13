@@ -55,7 +55,8 @@ FELIX is trained the same way:
   same numbers a Limelight sends to NetworkTables: `tv`, `tx`, `ty`, `ta`, `tclass`, `tid`, `tl`, plus
   `botpose`. Code written against these values reads the simulated camera like a real one.
 - **Memory for what it can't see.** A world model tracks every robot the camera has seen. It keeps unseen
-  robots for 6 seconds and predicts where they are going with a learned path predictor.
+  robots for 6 seconds and assumes they keep moving along their last speed, which fades. (A learned path
+  predictor exists, off by default: the one trained so far measured worse. `FELIX_PREDICTOR=1` turns it on.)
 - **Thousands of matches without rendering.** For fast headless training, an emulator gives FELIX the same
   output format. `vision/calibrate_emulator.py` sets its misses and noise from your trained detector, so
   they are measured, not guessed.

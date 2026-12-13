@@ -54,6 +54,9 @@ struct FrcConfig {
   float sigma = 0.06f;           // noise size of a variant
   float stepSize = 1.0f;         // how far the champion moves towards the best variants
   float eliteShare = 0.25f;      // the best quarter of the variants moves up
+  // true: frcRecombinePaired instead (only the difference inside each noise pair counts). For training where every
+  // match has other rules, robots and pieces: there a variant's raw score says more about its match than about it.
+  bool pairedUpdate = false;
   int matchesPerGen = 0;         // matches per generation (0 = one per simulator); played in pairs: see below
   double reportSeconds = 0;      // >0: print a readable summary of the training this often (checked after each generation)
   int evalEvery = 10;            // generations between progress checks against the scripted drivers
@@ -90,6 +93,14 @@ double frcFitness(const json::Value& result, int robot);
 // the variants (w ~ log, normalised, best first). Public for tests.
 void frcRecombine(std::vector<float>& theta, const std::vector<std::vector<float>>& eps, const std::vector<double>& fitness,
                   float sigma, float stepSize, float eliteShare);
+
+// For noise pairs that played the same match (eps[2p] = e with fitness[2p], eps[2p + 1] = -e with fitness[2p + 1]):
+// theta += stepSize * sigma * sum_p u_p * e_p, where u_p has the sign of fitness[2p] - fitness[2p + 1] and a size
+// growing with the rank of that difference's size among the pairs (sum |u_p| = 1; a tie counts 0). What a match
+// was worth (its rules, robots, luck) is in both scores of a pair and drops out; frcRecombine ranks the raw scores,
+// so there the variants of the richest matches win, plus and minus alike, and mostly cancel.
+void frcRecombinePaired(std::vector<float>& theta, const std::vector<std::vector<float>>& eps, const std::vector<double>& fitness,
+                        float sigma, float stepSize);
 
 // Trains until the time / generation limit or *stop. Returns 0.
 int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop);

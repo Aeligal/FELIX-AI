@@ -43,6 +43,8 @@ struct Options {
   std::string opponent;     // --opponent MODEL: frc: also check the champion against this frozen model
   double stepSize = 0;      // --step-size X: frc: how far the champion moves towards the best variants (0 = 1.0)
   int matches = 0;          // --matches N: frc: matches per generation (0 = one per simulator)
+  bool pairedUpdate = false; // --recombine pairs: frc: learn from the difference inside each noise pair (frc.h)
+  int evalMatches = 0;      // --eval-matches N: frc: matches per side in each progress check (0 = one per simulator)
   int freezeAt = 0;         // --freeze-at N: frc: freeze the champion at generation N as that opponent
   int stepsPerEnv = 0;      // --steps-per-env N: PPO steps per simulator per iteration (0 = default 2048)
   double staticShare = -1;  // --static-share F: ppo: share of plain-maze episodes (-1 = default 0.2)

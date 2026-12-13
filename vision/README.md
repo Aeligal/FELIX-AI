@@ -19,7 +19,7 @@ robots (also the ones it cannot see right now, with predicted paths); FELIX's ne
 | Camera brain server (detector + AprilTags + botpose + timings) | `vision/camnet/brain.py` |
 | Emulator (no rendering; misses/noise measured from the trained detector) | `frc_sim/scripts/vision/emulator.gd`, `vision/calibrate_emulator.py` |
 | World model: tracks, prediction of unseen robots | `frc_sim/scripts/vision/world_model.gd`, `predictor.gd` |
-| Learned path predictor | `vision/predictor/train_predictor.py` |
+| Learned path predictor (off unless `FELIX_PREDICTOR=1`: the trained one ignored time and speed, doubled the ghost tracks and took 3/4 of the simulation time; `frc_sim/tests/tracking_test.gd` measures it) | `vision/predictor/train_predictor.py` |
 | Two-window demo | `frc_sim/scripts/vision/demo3d.gd` |
 
 Why an emulator: FELIX trains by evolution on thousands of headless matches; headless Godot cannot render. The emulator gives the same

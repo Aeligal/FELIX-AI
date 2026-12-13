@@ -45,6 +45,8 @@ quest/app/android/
 quest/bridge.log
 quest/app/addons/godotopenxrvendors/
 quest/*.log
+fleet/servers.json
+fleet/kaggle_runner.log
 
 # public repo: ship the FRC champion
 !felix/models/frc_champion.txt

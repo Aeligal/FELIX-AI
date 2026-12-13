@@ -98,7 +98,15 @@ func _predict_pos(tr: Dictionary, t: float) -> Vector2:
 	if age <= 0.0:
 		return tr.pos
 	if predictor != null:
-		return _clamp_field(tr.pos + predictor.displacement(tr, age))
+		# A run of the predictor is the dearest thing in an observation and the same track is asked several times
+		# per frame (once per detection it could match, once for the estimates): keep the answer while neither the
+		# time nor the track changed (a track only changes in _correct, which moves seen_t).
+		var c = tr.get("_pc")
+		if c != null and c[0] == t and c[1] == tr.seen_t:
+			return c[2]
+		var pp := _clamp_field(tr.pos + predictor.displacement(tr, age))
+		tr["_pc"] = [t, tr.seen_t, pp]
+		return pp
 	var p: Vector2 = tr.pos + tr.vel * VEL_FADE * (1.0 - exp(-age / VEL_FADE))
 	return _clamp_field(p)
 
@@ -116,8 +124,9 @@ func sigma_at(tr: Dictionary, t: float) -> float:
 	return tr.sigma + 0.35 * age + 0.5 * minf(tr.vel.length(), 4.0) * age * 0.3
 
 
-## Estimates now: [{id, team, pos, vel, heading, age, sigma, preds: [Vector2 x4 at HORIZONS], seen}]
-func estimates(t: float) -> Array:
+## Estimates now: [{id, team, pos, vel, heading, age, sigma, preds: [Vector2 x4 at HORIZONS], seen, tr}]
+## with_preds = false leaves preds empty (each one costs a run of the path predictor): ask pred_at for the few needed.
+func estimates(t: float, with_preds := true) -> Array:
 	var out: Array = []
 	for tr in tracks:
 		var age: float = t - tr.seen_t
@@ -125,15 +134,17 @@ func estimates(t: float) -> Array:
 		var fade := exp(-age / VEL_FADE)
 		var vel: Vector2 = tr.vel * fade
 		var preds: Array = []
-		for h in HORIZONS:
-			var base: Vector2 = tr.pos
-			var total_age: float = age + h
-			var p: Vector2
-			if predictor != null:
-				p = base + predictor.displacement(tr, total_age)
-			else:
-				p = base + tr.vel * VEL_FADE * (1.0 - exp(-total_age / VEL_FADE))
-			preds.append(_clamp_field(p))
+		if with_preds:
+			for h in HORIZONS:
+				preds.append(pred_at(tr, t, h))
 		out.append({"id": tr.id, "team": tr.team, "pos": pos, "vel": vel, "heading": tr.heading, "age": age, "sigma": sigma_at(tr, t),
-			"preds": preds, "seen": age < 0.05, "hits": tr.hits})
+			"preds": preds, "seen": age < 0.05, "hits": tr.hits, "tr": tr})
 	return out
+
+
+## Where a track will be h seconds after t.
+func pred_at(tr: Dictionary, t: float, h: float) -> Vector2:
+	var total_age: float = t - tr.seen_t + h
+	if predictor != null:
+		return _clamp_field(tr.pos + predictor.displacement(tr, total_age))
+	return _clamp_field(tr.pos + tr.vel * VEL_FADE * (1.0 - exp(-total_age / VEL_FADE)))

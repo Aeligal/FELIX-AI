@@ -168,6 +168,26 @@ void frcRecombine(std::vector<float>& theta, const std::vector<std::vector<float
   }
 }
 
+void frcRecombinePaired(std::vector<float>& theta, const std::vector<std::vector<float>>& eps, const std::vector<double>& fitness,
+                        float sigma, float stepSize) {
+  const size_t pairs = eps.size() / 2;
+  std::vector<double> d(pairs);
+  std::vector<size_t> order;
+  for (size_t p = 0; p < pairs; ++p) {
+    d[p] = fitness[2 * p] - fitness[2 * p + 1];
+    if (d[p] != 0) order.push_back(p);
+  }
+  if (order.empty()) return;
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return std::fabs(d[a]) < std::fabs(d[b]); });
+  const double sum = 0.5 * static_cast<double>(order.size()) * static_cast<double>(order.size() + 1);   // 1 + 2 + ... + n
+  for (size_t k = 0; k < order.size(); ++k) {
+    const size_t p = order[k];
+    const float c = static_cast<float>(stepSize * sigma * (d[p] > 0 ? 1.0 : -1.0) * static_cast<double>(k + 1) / sum);
+    const std::vector<float>& e = eps[2 * p];
+    for (size_t i = 0; i < theta.size(); ++i) theta[i] += c * e[i];
+  }
+}
+
 int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
   std::printf("Connecting to %d FRC simulators on ports %d-%d ...\n", cfg.servers, cfg.port, cfg.port + cfg.servers - 1);
   std::vector<FrcClient> clients;
@@ -220,8 +240,9 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
   auto seconds = [&] { return secondsBefore + std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
   const int nMatches = std::max(2, (cfg.matchesPerGen > 0 ? cfg.matchesPerGen : cfg.servers) / 2 * 2);
   std::printf("Self-play: %d matches per generation (%.0f%% against the scripted team, %.0f%% against earlier champions), "
-              "%zu weights, sigma %.3f, step %.2f\n",
-              nMatches, 100.0 * cfg.scriptedShare, 100.0 * cfg.leagueShare, nParams, cfg.sigma, cfg.stepSize);
+              "%zu weights, sigma %.3f, step %.2f, update: %s\n",
+              nMatches, 100.0 * cfg.scriptedShare, 100.0 * cfg.leagueShare, nParams, cfg.sigma, cfg.stepSize,
+              cfg.pairedUpdate ? "the difference inside each noise pair" : "the best quarter of the variants");
 
   // Progress check: the champion (3 robots) against 3 scripted drivers, as blue and as red, fixed seeds.
   auto evaluate = [&](double& margin, double& winRate, double& felixPts, double& scriptedPts) {
@@ -395,7 +416,8 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
       }
     });
     std::vector<float> theta = champ.params();
-    frcRecombine(theta, eps, fitness, cfg.sigma, cfg.stepSize, cfg.eliteShare);
+    if (cfg.pairedUpdate) frcRecombinePaired(theta, eps, fitness, cfg.sigma, cfg.stepSize);
+    else frcRecombine(theta, eps, fitness, cfg.sigma, cfg.stepSize, cfg.eliteShare);
     champ.params() = theta;
     ++gen;
     saveAtomic(champ, cfg.championPath);

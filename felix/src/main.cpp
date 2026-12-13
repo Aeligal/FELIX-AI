@@ -392,6 +392,8 @@ int runFrc(const Options& o) {
   cfg.freezeAt = o.freezeAt;
   if (o.stepSize > 0) cfg.stepSize = static_cast<float>(o.stepSize);
   cfg.matchesPerGen = o.matches;
+  cfg.pairedUpdate = o.pairedUpdate;
+  cfg.evalMatchesPerSide = o.evalMatches;
   if (o.report > 0) cfg.reportSeconds = o.report;
   return trainFrc(cfg, &g_stop);
 }

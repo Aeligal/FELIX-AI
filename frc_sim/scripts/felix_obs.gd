@@ -179,7 +179,7 @@ func observe(core) -> PackedFloat32Array:
 	var rows: Array = []
 	if vision != null:
 		seen_robots = {}
-		for e in vision.model.estimates(core.t):
+		for e in vision.model.estimates(core.t, false):   # predicted paths: only for the rows used, below
 			seen_robots[e.id] = [e.pos, e.vel, core.t, e.team]
 			rows.append([r.pos.distance_to(e.pos), e.team == a, e.seen, e.pos - r.pos, e.vel, e])
 	else:
@@ -245,8 +245,8 @@ func observe(core) -> PackedFloat32Array:
 		var e = rows[k][5] if k < rows.size() else null
 		if e != null:
 			var hdir: Vector2 = Vector2(cos(e.heading), sin(e.heading))
-			var p1: Vector2 = e.preds[1] - r.pos
-			var p3: Vector2 = e.preds[3] - r.pos
+			var p1: Vector2 = vision.model.pred_at(e.tr, core.t, 1.0) - r.pos
+			var p3: Vector2 = vision.model.pred_at(e.tr, core.t, 2.0) - r.pos
 			o.append_array([hdir.dot(fwd), hdir.dot(rt), clampf(p1.dot(fwd) / ROBOT_RANGE, -1.2, 1.2), clampf(p1.dot(rt) / ROBOT_RANGE, -1.2, 1.2),
 				clampf(p3.dot(fwd) / ROBOT_RANGE, -1.2, 1.2), clampf(p3.dot(rt) / ROBOT_RANGE, -1.2, 1.2), clampf(e.sigma / 3.0, 0.0, 1.0)])
 		else:

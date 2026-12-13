@@ -107,7 +107,10 @@ void printUsage() {
       "               --freeze-at N: freeze the champion of generation N as that opponent,\n"
       "               --step-size X: how far the champion moves per generation (default 1),\n"
       "               --matches N: matches per generation, played in pairs on the same seed (default\n"
-      "               one per simulator))\n"
+      "               one per simulator),\n"
+      "               --recombine pairs: learn from the difference inside each noise pair (for random rules /\n"
+      "               robots; default elite: the best quarter of the variants),\n"
+      "               --eval-matches N: matches per side in each progress check (default one per simulator))\n"
       "  fingerprint  print the model's outputs for fixed inputs (no network needed);\n"
       "               compare the last line on two machines to check they match exactly\n");
 }
@@ -250,7 +253,14 @@ bool parseArgs(int argc, char** argv, Options& o) {
     else if (a == "--symmetric") o.symmetric = true;
     else if (a == "--opponent") o.opponent = value("--opponent");
     else if (a == "--freeze-at") o.freezeAt = number("--freeze-at");
-    else if (a == "--matches") {
+    else if (a == "--recombine") {
+      const std::string v = value("--recombine");
+      if (v != "pairs" && v != "elite") throw std::invalid_argument("--recombine must be pairs or elite");
+      o.pairedUpdate = v == "pairs";
+    } else if (a == "--eval-matches") {
+      o.evalMatches = number("--eval-matches");
+      if (o.evalMatches < 1) throw std::invalid_argument("--eval-matches must be 1 or more");
+    } else if (a == "--matches") {
       o.matches = number("--matches");
       if (o.matches < 2) throw std::invalid_argument("--matches must be 2 or more");
     } else if (a == "--step-size") {

@@ -32,7 +32,7 @@ func setup(core, i: int, seed := 1) -> void:
 	last = {}
 	seen_t = -1.0
 	# the learned path predictor (when vision/predictor.txt exists): for robots it cannot see
-	if not _predictor_tried:
+	if not _predictor_tried and OS.get_environment("FELIX_PREDICTOR") == "1":
 		_predictor_tried = true
 		var pr := Predictor.new()
 		if pr.load_file(ProjectSettings.globalize_path("res://../vision/predictor.txt")):
