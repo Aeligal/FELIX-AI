@@ -54,7 +54,7 @@ func _initialize() -> void:
 	fo.reset(core, 0)
 	var o: Array = Array(fo.observe(core))
 	_check(o.size() == FelixObs.OBS_SIZE, "observation size")
-	var tail: Array = o.slice(FelixObs.OBS_SIZE - FelixObs.GAME_EXTRA)
+	var tail: Array = o.slice(FelixObs.BASE_SIZE + FelixObs.VISION_EXTRA + FelixObs.ROBOT_EXTRA).slice(0, FelixObs.GAME_EXTRA)
 	_check(absf(tail[0] - 0.30 / 0.35) < 1e-4, "it observes the piece size")
 	var brains: Array = []
 	for i in core.robots.size():
