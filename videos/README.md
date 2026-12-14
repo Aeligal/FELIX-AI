@@ -29,3 +29,10 @@ robots driven by the same F.E.L.I.X. champion, 30 fps).
 - **9 - round 620 (Oct 20, 2026):** after the first night under the harder rules. Against the scripted drivers:
   459.5 - 233.4 over 28 fixed matches (100% wins; round 43 was 334 - 224). Robots cycle collect -> score with almost
   no teammate contact. The match shown (seed 7000003, all 6 robots this champion) ends 349 - 465.
+- **12 - FELIX vs MECO-style (Dec 13, 2026):** BLUE is the camera-trained champion (Nov 5); RED is the MECO-style
+  scripted strategy (built by DRIFT from public ideas, not MECO's model) on the same coded skills. FELIX won all 30
+  fixed matches (seeds 7000001-7000030, average 375 - 309, margins +18 to +112). The match shown (seed 7000022) ends
+  435 - 328. 60 fps, `OPPONENT=meco FPS=60` in the recording script.
+- **13 - the camera model dashboard (Dec 13, 2026):** `main3d.tscn -- --demo --single --vision emu`: what each of
+  the six cameras sees, the detections, AprilTags, the tracks and the live accuracy, with the 3D match in the corner
+  (all six robots FELIX). First 66 s of the match, 1920x1080, 60 fps.

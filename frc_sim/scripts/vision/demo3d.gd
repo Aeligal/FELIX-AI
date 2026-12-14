@@ -143,7 +143,11 @@ func _build_single(cl: CanvasLayer) -> void:
 	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	w.content_scale_size = Vector2i(1920, 1080)
 	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	w.mode = Window.MODE_FULLSCREEN
+	if OS.has_feature("movie"):   # Movie Maker records the window: exactly 1920x1080, not the screen's size
+		w.mode = Window.MODE_WINDOWED
+		w.size = Vector2i(1920, 1080)
+	else:
+		w.mode = Window.MODE_FULLSCREEN
 	main.get_viewport().disable_3d = true          # the big window draws only the dashboard; the match is the small view
 	hud.visible = false
 	dash = Control.new()
@@ -586,12 +590,13 @@ func _draw_training_panel() -> void:
 		var top: float = 100.0 - _pct("All qualification matches", maxf(pb, pr))
 		_t(Vector2(x, y), "leading alliance = top %.0f%% of all real 2026 qualification matches, top %.0f%% at the world championship divisions" % [top, 100.0 - _pct("World championship division qualifications", maxf(pb, pr))], 17)
 	y += 38
-	_t(Vector2(x, y), "LIVE TRAINING ON THIS LAPTOP", 22, Color(0.5, 1, 0.55))
-	y += 28
-	_t(Vector2(x, y), "F.E.L.I.X. (drives from camera numbers):  " + (_train_txt.get("felix", "") if _train_txt.get("felix", "") != "" else "log not found on this machine"), 16)
-	y += 24
-	_t(Vector2(x, y), "Camera model:  " + (_train_txt.get("cam", "") if _train_txt.get("cam", "") != "" else "log not found on this machine"), 16)
-	y += 24
+	if _train_txt.get("felix", "") != "" or _train_txt.get("cam", "") != "":   # no training logs here (a recording): no panel
+		_t(Vector2(x, y), "LIVE TRAINING ON THIS LAPTOP", 22, Color(0.5, 1, 0.55))
+		y += 28
+		_t(Vector2(x, y), "F.E.L.I.X. (drives from camera numbers):  " + (_train_txt.get("felix", "") if _train_txt.get("felix", "") != "" else "log not found on this machine"), 16)
+		y += 24
+		_t(Vector2(x, y), "Camera model:  " + (_train_txt.get("cam", "") if _train_txt.get("cam", "") != "" else "log not found on this machine"), 16)
+		y += 24
 	_t(Vector2(x, y), "%.0f fps   cameras %.1f Hz   detection F1 live: ball %.2f  robot %.2f" % [perf.fps, perf.cam_hz, _f1(0), (_f1(1) + _f1(2)) / 2.0], 16, Color(0.75, 0.75, 0.8))
 
 

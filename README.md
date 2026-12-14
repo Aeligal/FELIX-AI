@@ -9,6 +9,35 @@ Built by students of **FRC Team 4091 DRIFT**.
 
 ![F.E.L.I.X. driving all six robots in a REBUILT match](docs/felix_match.png)
 
+## 🎥 Watch it play
+
+### FELIX vs a hand-coded strategy: 30 matches, 30 wins
+
+[![FELIX (blue) against the MECO-style scripted strategy (red)](docs/felix_vs_meco_style.gif)](videos/12_2026-12-13_felix-camera-vs-meco-style_60fps.mp4)
+
+**Blue** is FELIX, trained only through simulated cameras. **Red** is a scripted strategy that DRIFT built from
+ideas in another team's public README (a MECO-style strategy, not MECO's own model). Both sides use the same robot
+skills; only the decisions differ. FELIX won **all 30** test matches, on average **375 – 309**. The match in the
+video ends **435 – 328**.
+[Full match, 60 fps](videos/12_2026-12-13_felix-camera-vs-meco-style_60fps.mp4)
+
+### What FELIX actually sees
+
+[![The camera model: six robot cameras, detections, AprilTags and tracks](docs/felix_camera_dashboard.gif)](videos/13_2026-12-13_felix-camera-model-dashboard_60fps.mp4)
+
+Each of the six robots sees the field through its own Limelight-style camera (320×240). On every frame you can see:
+
+- **Boxes:** FUEL and robots it detects, with team, distance and heading.
+- **Green squares:** the AprilTags it reads to find where it is.
+- **Map on the right:** every robot it is tracking, including robots it can no longer see, with their predicted
+  paths.
+- **Live scores:** precision and recall against the ground truth.
+
+FELIX chooses what to do from these numbers alone. It never sees the true positions. In this recording the boxes
+come from the emulator: the trained detector's measured misses and noise, applied without rendering. The camera
+images are real renders.
+[First 66 s, 60 fps, 1080p](videos/13_2026-12-13_felix-camera-model-dashboard_60fps.mp4)
+
 ## What it does
 
 F.E.L.I.X. is a small neural network plus a training system. It learns entirely inside simulators, with no
