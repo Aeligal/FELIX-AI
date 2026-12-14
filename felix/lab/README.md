@@ -4,7 +4,7 @@ Answers questions like "is step size 1.0 better than 0.5?" with evidence instead
 It starts the existing trainer (`with_sims` + `felix_agent --mode frc`) several times with different
 settings and seeds, records everything, and writes a report with statistics and graphs.
 
-It changes nothing in the trainer, the evolution rule or the network. Python standard library only.
+It changes nothing in the trainer or the evolution rule, and the network only when an arm asks for `wider_hidden`. Python standard library only.
 
 ## Use
 
@@ -55,11 +55,13 @@ python3 test_lab.py                                # the laboratory's own tests 
 - `base`: the settings every arm shares. An arm lists only what it changes.
 - Settings: `servers`, `port`, `matches` (per generation), `sigma` (mutation strength), `step_size`,
   `recombine` (`elite` or `pairs`), `eval_every`, `eval_matches` (per side), `init`, `opponent`, `env`,
-  `generations`. Paths are relative to `felix/`.
+  `generations`, `wider_hidden`. Paths are relative to `felix/`.
 - `env`: environment variables of the simulators. `""` means "not set".
 - `final_checks`: a run's final value is the mean of its last this-many progress checks.
-- A setting that would change the network (`hidden`, ...) is refused. Every run keeps the network of its
-  `init` model, and the record states it.
+- The network: every run keeps the network of its `init` model, and the record states it. The one exception is
+  explicit: `"wider_hidden": [64, 64]` in an arm widens the two hidden layers (the trainer's `--hidden`). The new
+  neurons feed nothing at the start, so the arm plays exactly like the others at generation 0. Other settings that
+  would change the network (`hidden`, `network`, `layers`) are refused.
 - Unknown settings are refused, so a typo cannot silently run the baseline twice.
 - `local.json` (optional, next to `lab.py`): settings added to every experiment's `base` on this machine.
 

@@ -51,6 +51,7 @@ struct FrcConfig {
   std::string host = "127.0.0.1";
   int port = 9201, servers = 1;
   std::vector<int> hidden = {32, 32};
+  bool hiddenGiven = false;      // --hidden was given: a narrower --init / resumed champion is widened to it
   float sigma = 0.06f;           // noise size of a variant
   float stepSize = 1.0f;         // how far the champion moves towards the best variants
   float eliteShare = 0.25f;      // the best quarter of the variants moves up
@@ -97,7 +98,9 @@ void frcRecombine(std::vector<float>& theta, const std::vector<std::vector<float
 // A model made for an earlier, smaller frc_sim (fewer inputs and / or outputs), widened to nIn / nOut. The added
 // inputs get weight 0 and the added outputs weight 0 and bias 0, so it plays exactly as before (frc_sim: an output
 // of 0 keeps the FREE gate closed). Throws when the model is bigger than the simulator.
-Mlp frcFitModel(const Mlp& m, int nIn, int nOut);
+// hidden (optional): hidden layers widened to these sizes; the new neurons get small random input weights (seed)
+// and feed nothing yet, so the outputs stay the same. Throws when a layer would shrink or the count differs.
+Mlp frcFitModel(const Mlp& m, int nIn, int nOut, const std::vector<int>& hidden = {}, unsigned seed = 1);
 
 // For noise pairs that played the same match (eps[2p] = e with fitness[2p], eps[2p + 1] = -e with fitness[2p + 1]):
 // theta += stepSize * sigma * sum_p u_p * e_p, where u_p has the sign of fitness[2p] - fitness[2p + 1] and a size

@@ -373,7 +373,10 @@ int runFrc(const Options& o) {
   cfg.host = o.host;
   cfg.port = o.port;
   cfg.servers = o.servers;
-  if (o.hidden != std::vector<int>{16, 16}) cfg.hidden = o.hidden;  // default for frc: 32,32
+  if (o.hidden != std::vector<int>{16, 16}) {  // default for frc: 32,32
+    cfg.hidden = o.hidden;
+    cfg.hiddenGiven = true;
+  }
   if (o.sigma > 0) cfg.sigma = static_cast<float>(o.sigma);
   cfg.evalEvery = o.evalEvery;
   cfg.maxSeconds = o.minutes * 60.0;

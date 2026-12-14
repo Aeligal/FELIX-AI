@@ -168,13 +168,17 @@ void frcRecombine(std::vector<float>& theta, const std::vector<std::vector<float
   }
 }
 
-Mlp frcFitModel(const Mlp& m, int nIn, int nOut) {
+Mlp frcFitModel(const Mlp& m, int nIn, int nOut, const std::vector<int>& hidden, unsigned seed) {
   if (m.inputSize() > nIn || m.outputSize() > nOut)
     throw std::runtime_error("the model has " + std::to_string(m.inputSize()) + " inputs / " + std::to_string(m.outputSize()) +
                              " outputs, frc_sim needs " + std::to_string(nIn) + " / " + std::to_string(nOut));
   Mlp out = m;
   if (out.inputSize() < nIn) out = out.withMoreInputs(nIn);
   if (out.outputSize() < nOut) out = out.withMoreOutputs(nOut);
+  if (!hidden.empty()) {
+    std::vector<int> now(out.layerSizes().begin() + 1, out.layerSizes().end() - 1);
+    if (now != hidden) out = out.withWiderHidden(hidden, seed);
+  }
   return out;
 }
 
@@ -231,7 +235,16 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
     std::printf("Widening the champion from %d inputs / %d outputs to %d / %d (the new ones start at weight 0: same behaviour)\n",
                 champ.inputSize(), champ.outputSize(), nIn, nOut);
   }
-  champ = frcFitModel(champ, nIn, nOut);
+  {
+    const std::vector<int> before = champ.layerSizes();
+    champ = frcFitModel(champ, nIn, nOut, cfg.hiddenGiven ? cfg.hidden : std::vector<int>{}, static_cast<unsigned>(cfg.seed));
+    if (champ.layerSizes().size() == before.size() &&
+        !std::equal(before.begin() + 1, before.end() - 1, champ.layerSizes().begin() + 1)) {
+      std::printf("Widening the champion's hidden layers to");
+      for (size_t l = 1; l + 1 < champ.layerSizes().size(); ++l) std::printf(" %d", champ.layerSizes()[l]);
+      std::printf(" (--hidden; the new neurons feed nothing yet: same behaviour)\n");
+    }
+  }
   std::filesystem::create_directories(cfg.stateDir);
   std::filesystem::path lp(cfg.logPath);
   if (lp.has_parent_path()) std::filesystem::create_directories(lp.parent_path());

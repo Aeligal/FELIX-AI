@@ -115,6 +115,18 @@ static void testFitModel() {
   threw = false;
   try { frcFitModel(old, 3, 1); } catch (const std::exception&) { threw = true; }
   CHECK(threw);
+
+  // Wider hidden layers on request: same outputs (the new neurons feed nothing yet), more weights to train.
+  Mlp wide = frcFitModel(old, 5, 4, {8, 8}, 7);
+  CHECK(wide.layerSizes() == std::vector<int>({5, 8, 8, 4}));
+  std::vector<float> w = wide.forward({0.3f, -0.7f, 0.9f, 0.8f, -0.6f});
+  CHECK(std::fabs(w[0] - a[0]) < 1e-6f && std::fabs(w[1] - a[1]) < 1e-6f && w[2] == 0.0f && w[3] == 0.0f);
+  CHECK(frcFitModel(wide, 5, 4, {8, 8}, 7).params() == wide.params());   // already that wide: untouched
+  for (const std::vector<int>& bad : {std::vector<int>{2, 8}, std::vector<int>{8}, std::vector<int>{8, 8, 8}}) {
+    threw = false;
+    try { frcFitModel(old, 5, 4, bad, 7); } catch (const std::exception&) { threw = true; }
+    CHECK(threw);   // narrower than the model, or another number of layers
+  }
 }
 
 static void testClient() {

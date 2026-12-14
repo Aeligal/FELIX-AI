@@ -102,6 +102,16 @@ class Config(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             lab.load_config(config(self.tmp, arms={"a": {}, "wide": {"hidden": "64,64"}}), local=None)
         self.assertIn("network", str(e.exception))
+        self.assertIn("wider_hidden", str(e.exception))
+
+    def test_wider_hidden_is_the_one_explicit_way_to_grow_the_network(self):
+        c = lab.load_config(config(self.tmp, arms={"a": {}, "wide": {"wider_hidden": [64, 64]}}), local=None)
+        cmd = lab.command(c["arms"]["wide"], seed=3, run_dir=Path("/r"), generations=30, port=9401, resume=False)
+        self.assertEqual(cmd[cmd.index("--hidden") + 1], "64,64")
+        self.assertNotIn("--hidden", lab.command(c["arms"]["a"], 3, Path("/r"), 30, 9401, resume=False))
+        for bad in ("64,64", [64], [0, 64], [64.5, 64], [64, 64, 64]):
+            with self.assertRaises(ValueError):
+                lab.load_config(config(self.tmp, arms={"a": {}, "wide": {"wider_hidden": bad}}), local=None)
 
     def test_typos_are_refused(self):
         for bad in ({"arms": {"a": {}, "b": {"stepsize": 1}}}, {"baseline": "nope"}, {"seeds": []}):

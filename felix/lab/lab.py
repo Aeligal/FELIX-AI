@@ -18,7 +18,7 @@ FELIX = HERE.parent
 REPO = FELIX.parent
 OUT = REPO / "experiments"
 SETTINGS = ("servers", "port", "matches", "sigma", "step_size", "recombine", "eval_every", "eval_matches", "init", "opponent",
-            "env", "generations")
+            "env", "generations", "wider_hidden")
 NETWORK_KEYS = ("hidden", "network", "layers")
 METRICS = {"champion_margin": "margin against the October champion (points per match)",
            "champion_win": "win rate against the October champion",
@@ -54,13 +54,18 @@ def load_config(path, local="auto"):
         arm = _merge(_merge({"generations": c["generations"], "port": 9401, "env": {}}, base), over)
         for k in arm:
             if k in NETWORK_KEYS:
-                raise ValueError("arm \"%s\": \"%s\" would change the network; the laboratory never does that "
-                                 "(every run keeps the network of its init model)" % (name, k))
+                raise ValueError("arm \"%s\": \"%s\" would change the network; a run keeps the network of its init model "
+                                 "unless the arm says \"wider_hidden\": [A, B] (wider hidden layers, same behaviour at the start)"
+                                 % (name, k))
             if k not in SETTINGS:
                 raise ValueError("arm \"%s\": unknown setting \"%s\" (known: %s)" % (name, k, ", ".join(SETTINGS)))
         for k in ("servers", "matches", "sigma", "step_size", "recombine", "eval_every", "eval_matches", "init", "opponent"):
             if k not in arm:
                 raise ValueError("arm \"%s\": \"%s\" is not set (put it in \"base\")" % (name, k))
+        if "wider_hidden" in arm:
+            h = arm["wider_hidden"]
+            if not (isinstance(h, list) and len(h) == 2 and all(isinstance(n, int) and 1 <= n <= 1024 for n in h)):
+                raise ValueError("arm \"%s\": wider_hidden needs two layer sizes like [64, 64]" % name)
         if arm["recombine"] not in ("pairs", "elite"):
             raise ValueError("arm \"%s\": recombine must be pairs or elite" % name)
         for k in ("init", "opponent"):
@@ -80,7 +85,7 @@ def _launcher():
 
 
 def command(arm, seed, run_dir, generations, port, resume):
-    """The trainer command of one run. No --hidden: the network is the init model's."""
+    """The trainer command of one run. No --hidden (the network is the init model's) unless the arm has wider_hidden."""
     cmd = _launcher() + [
         "--sim", "frc", "--port", str(port), "--servers", str(arm["servers"]), "--mode", "frc",
         "--generations", str(generations), "--seed", str(seed), "--sigma", str(arm["sigma"]),
@@ -88,6 +93,8 @@ def command(arm, seed, run_dir, generations, port, resume):
         "--eval-every", str(arm["eval_every"]), "--eval-matches", str(arm["eval_matches"]),
         "--init", arm["init"], "--opponent", arm["opponent"], "--model", str(run_dir / "champion.txt"),
         "--checkpoints", str(run_dir / "checkpoints"), "--log", str(run_dir / "log.csv")]
+    if "wider_hidden" in arm:
+        cmd += ["--hidden", ",".join(str(n) for n in arm["wider_hidden"])]
     return cmd + (["--resume"] if resume else [])
 
 

@@ -1,0 +1,44 @@
+{
+  "name": "network_size",
+  "question": "With the opponent profile (172 inputs) and the FREE behaviour (12 outputs), does F.E.L.I.X. learn better with 64x64 hidden layers than with 32x32? Both arms start from the same champion and play the same at generation 0. Note: sigma is per weight, so the 64x64 arm (16,012 weights against 6,988) gets a bigger total change per variant.",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "generations": 60,
+  "final_checks": 3,
+  "baseline": "hidden_32x32",
+  "base": {
+    "servers": 9,
+    "matches": 54,
+    "sigma": 0.03,
+    "step_size": 0.5,
+    "recombine": "pairs",
+    "eval_every": 10,
+    "eval_matches": 18,
+    "init": "models/lab_start.txt",
+    "opponent": "models/frc_frozen_gen150.txt",
+    "env": {
+      "FELIX_REALISM": "1",
+      "FELIX_REALISM_FELIX_FAIL": "0.5",
+      "FELIX_ROBOT": "random",
+      "FELIX_PIECES": "random",
+      "FELIX_RULES": "random",
+      "FELIX_SCRIPTED": "mix",
+      "FELIX_PREDICTOR": ""
+    }
+  },
+  "arms": {
+    "hidden_32x32": {},
+    "hidden_64x64": {
+      "wider_hidden": [
+        64,
+        64
+      ]
+    }
+  }
+}
