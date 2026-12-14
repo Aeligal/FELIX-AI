@@ -11,7 +11,8 @@
 ## allowed) and, from what it sees, whether an ally is closer than itself to each place and to the ball it is
 ## about to take, and whether it is bumping into an ally (values 87-96); values 97-102 are its current behaviour
 ## and 103 its own FUEL capacity (random 15-40 every match). After the vision extras: the robot it drives (ROBOT_EXTRA), then the game piece (GAME_EXTRA),
-## then its profile of the opponents in this match (SCOUT_EXTRA, scout.gd).
+## then its profile of the opponents in this match (SCOUT_EXTRA, scout.gd), their habits on the field (HABIT_EXTRA,
+## habits.gd) and its own memory (MEMORY_EXTRA: what its network wrote at the last decision, felix_pilot.gd).
 extends RefCounted
 
 const Rules = preload("res://scripts/rules.gd")
@@ -22,15 +23,19 @@ const Spec = preload("res://scripts/vision/camera_spec.gd")
 const Piece = preload("res://scripts/piece.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Scout = preload("res://scripts/scout.gd")
+const Habits = preload("res://scripts/habits.gd")
 
 const BASE_SIZE := 104        # the first 104 numbers: unchanged layout (older models read only these)
 const VISION_EXTRA := 38      # appended: heading, predicted path and uncertainty of the 5 nearest robots, camera status
 const ROBOT_EXTRA := 8        # appended: the robot it drives this match (FELIX_ROBOT=random: a different one each match)
 const GAME_EXTRA := 10        # appended: the game piece (4) and the scoring rules (6) of this match (FELIX_PIECES / FELIX_RULES=random)
 const SCOUT_EXTRA := 12       # appended: what it has learned about the opponents so far in this match (scout.gd)
-const OBS_SIZE := BASE_SIZE + VISION_EXTRA + ROBOT_EXTRA + GAME_EXTRA + SCOUT_EXTRA
+const SCOUT_AT := BASE_SIZE + VISION_EXTRA + ROBOT_EXTRA + GAME_EXTRA   # index of the first profile value
+const HABIT_EXTRA := 8        # appended: where the opponents usually are and move in this match (habits.gd)
+const MEMORY_EXTRA := 8       # appended: its network's own memory cells (felix_pilot.gd)
+const OBS_SIZE := BASE_SIZE + VISION_EXTRA + ROBOT_EXTRA + GAME_EXTRA + SCOUT_EXTRA + HABIT_EXTRA + MEMORY_EXTRA
 const VIS_CLEAR_RANGE := 4.0   # m: the ball memory is only cleared where the camera finds balls reliably
-const ACTION_SIZE := 12       # felix_pilot.gd: six behaviour scores + a lane + the FREE gate and its 4 settings
+const ACTION_SIZE := 20       # felix_pilot.gd: six behaviour scores + a lane + the FREE gate and its 4 settings + 8 memory cells
 const CAMERA_FOV := deg_to_rad(120.0)
 const CAMERA_RANGE := 6.0
 const SECTORS := 6
@@ -49,12 +54,14 @@ var nearest_ball := Vector2.INF         # nearest ball its camera saw at the las
 var vision: VisionUnit = null           # its camera brain (null = the old exact sensors, 360 degree robot sense)
 var pilot = null                        # its felix_pilot.gd (the current behaviour is part of the input)
 var scout := Scout.new()                # its profile of the opponents in this match
+var habits := Habits.new()              # where the opponents usually are and move in this match
 
 
 func reset(core, robot_index: int) -> void:
 	index = robot_index
 	seen_robots = {}
 	scout = Scout.new()
+	habits = Habits.new()
 	if use_vision:
 		vision = VisionUnit.new()
 		vision.setup(core, robot_index, core.rng.seed)
@@ -186,7 +193,7 @@ func observe(core) -> PackedFloat32Array:
 		seen_robots = {}
 		for e in vision.model.estimates(core.t, false):   # predicted paths: only for the rows used, below
 			seen_robots[e.id] = [e.pos, e.vel, core.t, e.team]
-			rows.append([r.pos.distance_to(e.pos), e.team == a, e.seen, e.pos - r.pos, e.vel, e])
+			rows.append([r.pos.distance_to(e.pos), e.team == a, e.seen, e.pos - r.pos, e.vel, e, e.id])
 	else:
 		for j in core.robots.size():
 			if j == index:
@@ -202,7 +209,7 @@ func observe(core) -> PackedFloat32Array:
 					seen_robots.erase(j)
 					continue
 				var p: Vector2 = m[0] + m[1] * age
-				rows.append([r.pos.distance_to(p), q.alliance == a, age == 0.0, p - r.pos, m[1], null])
+				rows.append([r.pos.distance_to(p), q.alliance == a, age == 0.0, p - r.pos, m[1], null, j])
 	rows.sort_custom(func(x, y): return x[0] < y[0])
 	for k in OTHERS:
 		if k < rows.size():
@@ -277,13 +284,29 @@ func observe(core) -> PackedFloat32Array:
 	var sightings: Array = []
 	for w in rows:
 		if not w[1] and w[2]:
-			sightings.append([r.pos + w[3], w[4]])
+			sightings.append([r.pos + w[3], w[4], w[6]])
 	var pressed := false
 	for q in core.robots:
 		if q.alliance != a and q.pos.distance_to(r.pos) < q.radius() + r.radius() + 0.05:
 			pressed = true
 	scout.update(core.t, a, sightings, float(core.score[other].total), pressed)
 	o.append_array(scout.features())
+	# The opponents' habits (8, habits.gd) and its own memory (8): the cells its network wrote at the last decision.
+	var near_opp := Vector2.INF
+	var near_vel := Vector2.ZERO
+	for sg in sightings:
+		habits.add(core.t, int(sg[2]), sg[0], sg[1])
+		if near_opp == Vector2.INF or r.pos.distance_to(sg[0]) < r.pos.distance_to(near_opp):
+			near_opp = sg[0]
+			near_vel = sg[1]
+	var want := nearest_ball
+	if want == Vector2.INF and cell_best >= 0:
+		want = Vector2((cell_best % mem_cols + 0.5) * MEM_CELL, (cell_best / mem_cols + 0.5) * MEM_CELL)
+	o.append_array(habits.features(a, r.pos, fwd, rt, want, near_opp, near_vel))
+	if pilot != null:
+		o.append_array(pilot.memory)
+	else:
+		o.append_array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	assert(o.size() == OBS_SIZE)
 	return o
 

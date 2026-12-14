@@ -29,7 +29,7 @@ func _initialize() -> void:
 func _protocol_match() -> void:
 	var m := AiMatch.new()
 	var h = JSON.parse_string(m.handle('{"cmd":"hello"}'))
-	_check(h.obs_size == FelixObs.OBS_SIZE and h.action_size == 12 and h.robots == 6, "hello sizes")
+	_check(h.obs_size == FelixObs.OBS_SIZE and h.action_size == 20 and h.robots == 6, "hello sizes")
 	var r = JSON.parse_string(m.handle('{"cmd":"reset","seed":4,"felix":[0,1,2,3,4,5]}'))
 	_check(r.obs.size() == 6 and r.obs[0].size() == FelixObs.OBS_SIZE, "reset: 6 observations")
 	var rng := RandomNumberGenerator.new()

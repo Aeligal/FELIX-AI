@@ -51,7 +51,7 @@ func _play(style: String) -> Dictionary:
 	profile.resize(Scout.SIZE)
 	for i in 3:
 		for k in Scout.SIZE:
-			profile[k] += reply.obs[i][FelixObs.OBS_SIZE - Scout.SIZE + k] / 3.0
+			profile[k] += reply.obs[i][FelixObs.SCOUT_AT + k] / 3.0
 	return {"used": used, "x": x / n, "score": float(m.core.score.red.total), "profile": profile}
 
 

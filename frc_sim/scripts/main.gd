@@ -144,7 +144,7 @@ func _load_model() -> void:
 ## A model file that fits frc_sim, or null.
 func _read_model(p: String) -> Mlp:
 	var m := Mlp.new()
-	if p != "" and m.load_file(p) == "" and m.sizes[0] <= FelixObs.OBS_SIZE and (m.sizes[-1] == FelixPilot.ACTION_SIZE or m.sizes[-1] == FelixPilot.BASE_ACTIONS):   # older models read the first inputs
+	if p != "" and m.load_file(p) == "" and m.sizes[0] <= FelixObs.OBS_SIZE and FelixPilot.fits(m.sizes[-1]):   # older models read the first inputs
 		return m
 	return null
 

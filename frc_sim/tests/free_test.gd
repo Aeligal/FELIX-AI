@@ -53,7 +53,7 @@ func _drive(index: int, act: PackedFloat32Array, seconds: float, seed := 9) -> A
 
 
 func _initialize() -> void:
-	_check(FelixPilot.ACTION_SIZE == 12 and FelixPilot.BASE_ACTIONS == 7 and FelixPilot.NAMES[FelixPilot.FREE] == "free", "12 outputs: the 7 earlier ones + the FREE gate and its 4 settings")
+	_check(FelixPilot.FREE_ACTIONS == 12 and FelixPilot.BASE_ACTIONS == 7 and FelixPilot.NAMES[FelixPilot.FREE] == "free", "12 outputs: the 7 earlier ones + the FREE gate and its 4 settings")
 
 	# Choosing.
 	var core := GameCore.new()
@@ -118,7 +118,7 @@ func _initialize() -> void:
 	# The training connection: 12 numbers per robot; 7 still accepted (older tools); anything else refused.
 	var m := AiMatch.new()
 	var h = JSON.parse_string(m.handle(JSON.stringify({"cmd": "hello"})))
-	_check(int(h.action_size) == 12, "hello: action_size 12")
+	_check(int(h.action_size) == FelixPilot.ACTION_SIZE, "hello: action_size")
 	m.handle(JSON.stringify({"cmd": "reset", "seed": 2, "felix": [0]}))
 	_check(not JSON.parse_string(m.handle(JSON.stringify({"cmd": "step", "actions": [Array(_free(0.0, 0.0))]}))).has("error"), "step with 12 numbers")
 	_check(m.pilots[0].behaviour == FelixPilot.FREE, "... and the robot is FREE")

@@ -87,7 +87,7 @@ func handle(line: String) -> String:
 			cmds.resize(core.robots.size())
 			for k in felix.size():
 				var a := PackedFloat32Array(acts[k])
-				if a.size() != FelixPilot.ACTION_SIZE and a.size() != FelixPilot.BASE_ACTIONS:   # 7: tools from before FREE
+				if not FelixPilot.fits(a.size()):   # 7 or 12: tools from before FREE / the memory
 					return _error("each action has %d numbers" % FelixPilot.ACTION_SIZE)
 				pilots[felix[k]].decide(a)
 			if style != "":

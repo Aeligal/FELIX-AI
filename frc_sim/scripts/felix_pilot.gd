@@ -1,8 +1,13 @@
 ## F.E.L.I.X. as the strategist: its network chooses WHAT to do, coded skills do it (like the coded map).
-## Network outputs (ACTION_SIZE = 12): six behaviour scores + a lane (-1..1, across the field in its alliance
-## frame, so the three robots of an alliance can spread out), then the FREE gate and its four settings. Every
-## decision (10 per second) the highest score wins, but the current behaviour is kept unless another scores
-## clearly higher (no flickering). Models with only the first 7 outputs (BASE_ACTIONS) never go FREE.
+## Network outputs (ACTION_SIZE = 20): six behaviour scores + a lane (-1..1, across the field in its alliance
+## frame, so the three robots of an alliance can spread out), then the FREE gate and its four settings, then 8
+## memory cells. Every decision (5 per second) the highest score wins, but the current behaviour is kept unless
+## another scores clearly higher (no flickering). Models with only the first 7 outputs (BASE_ACTIONS) never go
+## FREE; models with 7 or 12 outputs have no memory.
+## Memory: what the network writes to outputs 12-19 comes back as its last 8 inputs at the next decision
+## (felix_obs.gd), blended into what was there: cells 0-1 follow at once (half each decision), 2-4 over about 2 s,
+## 5-7 over about 10 s, so it can hold what happened earlier in the match. It costs no extra computation: the same
+## network, a few more numbers. Outputs of 0 leave the memory empty, so a widened older model plays as before.
 ##   COLLECT  go for the nearest ball its camera sees, else the best remembered ball cell (in its lane, not one an
 ##            ally is closer to); intake on
 ##   SCORE    drive to its shooting spot (on the ring around its HUB, angle = lane) and fire while its HUB is
@@ -29,8 +34,11 @@ const DriverObs = preload("res://scripts/driver_obs.gd")
 
 enum { COLLECT, SCORE, CLIMB, DEFEND, HERD, REFILL, FREE }
 const NAMES := ["collect", "score", "climb", "defend", "herd", "refill", "free"]
-const ACTION_SIZE := 12
+const ACTION_SIZE := 20
 const BASE_ACTIONS := 7          # the outputs of models from before FREE
+const FREE_ACTIONS := 12         # ... and of models from before the memory
+const MEMORY := 8
+const MEMORY_RATE := [0.5, 0.5, 0.1, 0.1, 0.1, 0.02, 0.02, 0.02]   # share of a cell replaced per decision
 const FREE_GATE := 0.25          # output 7 above this: FREE
 const KEEP_MARGIN := 0.15        # another behaviour must score this much higher to take over
 const MIN_COMMIT := 1.0          # s a behaviour is kept at least (no flickering between choices)
@@ -49,6 +57,7 @@ var _spot := Vector2.INF        # SCORE: the shooting spot it chose (re-checked 
 var _spot_t := -1.0
 var _stall := 0.0                # s in SCORE since FUEL last left the robot
 var _stall_held := -1
+var memory := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])   # its own notes, read back at the next decision
 var free_target := Vector2.INF   # FREE: the point it named (field frame)
 var free_face := 0.0             # FREE: the facing it named (field frame, radians)
 var free_intake := true
@@ -104,14 +113,23 @@ func setup(core, robot_index: int) -> void:
 	index = robot_index
 	can_climb = core.robots[robot_index].climb_levels > 0
 	_alliance = core.robots[robot_index].alliance
+	memory.fill(0.0)
 	nav.setup(core, robot_index)
 	behaviour = COLLECT
 	since = 0.0
 
 
+## Output counts of the models that can drive it.
+static func fits(outputs: int) -> bool:
+	return outputs == BASE_ACTIONS or outputs == FREE_ACTIONS or outputs == ACTION_SIZE
+
+
 ## A new decision from the network output.
 func decide(out: PackedFloat32Array) -> void:
-	if out.size() >= ACTION_SIZE and out[7] > (FREE_GATE - KEEP_MARGIN if behaviour == FREE else FREE_GATE):
+	if out.size() >= ACTION_SIZE:
+		for k in MEMORY:
+			memory[k] += (clampf(out[FREE_ACTIONS + k], -1.0, 1.0) - memory[k]) * MEMORY_RATE[k]
+	if out.size() >= FREE_ACTIONS and out[7] > (FREE_GATE - KEEP_MARGIN if behaviour == FREE else FREE_GATE):
 		var p := Vector2((clampf(out[8], -1.0, 1.0) + 1.0) / 2.0 * Rules.FIELD_LENGTH, (clampf(out[9], -1.0, 1.0) + 1.0) / 2.0 * Rules.FIELD_WIDTH)
 		p = p.clamp(Vector2(0.4, 0.4), Vector2(Rules.FIELD_LENGTH - 0.4, Rules.FIELD_WIDTH - 0.4))
 		free_target = Rules.for_alliance(p, _alliance)

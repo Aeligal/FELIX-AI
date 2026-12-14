@@ -95,11 +95,11 @@ func _initialize() -> void:
 	_check(s.features()[Scout.CONTACT] < 0.1, "contact fades when it stops")
 
 	# In the observation: the last SCOUT_EXTRA values; they fill in during a match and stay in range.
-	_check(FelixObs.OBS_SIZE == FelixObs.BASE_SIZE + FelixObs.VISION_EXTRA + FelixObs.ROBOT_EXTRA + FelixObs.GAME_EXTRA + FelixObs.SCOUT_EXTRA
+	_check(FelixObs.OBS_SIZE == FelixObs.BASE_SIZE + FelixObs.VISION_EXTRA + FelixObs.ROBOT_EXTRA + FelixObs.GAME_EXTRA + FelixObs.SCOUT_EXTRA + FelixObs.HABIT_EXTRA + FelixObs.MEMORY_EXTRA
 		and FelixObs.SCOUT_EXTRA == Scout.SIZE, "observation = the earlier values + the profile")
 	var m := AiMatch.new()
 	var r = JSON.parse_string(m.handle(JSON.stringify({"cmd": "reset", "seed": 5, "felix": [0, 1, 2, 3, 4, 5]})))
-	var tail: Array = r.obs[0].slice(FelixObs.OBS_SIZE - Scout.SIZE)
+	var tail: Array = r.obs[0].slice(FelixObs.SCOUT_AT, FelixObs.SCOUT_AT + Scout.SIZE)
 	_check(tail.max() == 0.0 and tail.min() == 0.0, "match start: empty profile")
 	var act := [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	var acts := [act, act, act, act, act, act]
@@ -108,7 +108,7 @@ func _initialize() -> void:
 	var seen := 0
 	var in_range := true
 	for i in 6:
-		tail = r.obs[i].slice(FelixObs.OBS_SIZE - Scout.SIZE)
+		tail = r.obs[i].slice(FelixObs.SCOUT_AT, FelixObs.SCOUT_AT + Scout.SIZE)
 		if tail[Scout.EVIDENCE] > 0.0:
 			seen += 1
 			_check(absf(tail[Scout.IN_MY_ZONE] + tail[Scout.IN_NEUTRAL] + tail[Scout.IN_THEIR_ZONE] - 1.0) < 1e-4, "robot %d: the three zones add up to 1" % i)
