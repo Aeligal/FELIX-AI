@@ -1,6 +1,7 @@
 ## Finds demo seeds worth recording: plays the main.gd demo match (BLUE = MODEL, RED = MECO-style script, the same
 ## loop as main.gd --model MODEL --opponent meco) headless for each seed and prints the final scores.
-##   godot --headless --path frc_sim --script res://tests/find_demo_seed.gd -- MODEL FIRST_SEED COUNT
+##   godot --headless --path frc_sim --script res://tests/find_demo_seed.gd -- MODEL FIRST_SEED COUNT [STYLE]
+## STYLE: RED's strategy, "meco" (default) or a style_brain.gd style (defence, hoard, cycle, zone).
 extends SceneTree
 
 const GameCore = preload("res://scripts/game_core.gd")
@@ -8,7 +9,7 @@ const FelixObs = preload("res://scripts/felix_obs.gd")
 const FelixPilot = preload("res://scripts/felix_pilot.gd")
 const Mlp = preload("res://scripts/mlp.gd")
 const AiMatch = preload("res://scripts/ai_match.gd")
-const Meco = preload("res://scripts/meco_style_brain.gd")
+const Style = preload("res://scripts/style_brain.gd")
 
 
 func _initialize() -> void:
@@ -20,6 +21,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var first := int(args[1])
+	var style: String = args[3] if args.size() > 3 else "meco"
 	for s in range(first, first + int(args[2])):
 		var core := GameCore.new()
 		core.reset(s)
@@ -39,7 +41,7 @@ func _initialize() -> void:
 			if decide <= 0:
 				for i in core.robots.size():
 					if core.robots[i].alliance == "red":
-						pilots[i].decide(Meco.decide(core, obs[i], i))
+						pilots[i].decide(Style.decide(style, core, obs[i], i))
 					else:
 						pilots[i].decide(model.forward(obs[i].observe(core).slice(0, model.sizes[0])))
 						used[pilots[i].behaviour] += 1

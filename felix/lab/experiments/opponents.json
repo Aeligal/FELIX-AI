@@ -1,0 +1,43 @@
+{
+  "name": "opponents",
+  "question": "Does F.E.L.I.X. learn better against six kinds of opponents (scripted drivers, MECO-style, defence, hoard, cycle, zone) than against two (scripted drivers, MECO-style)? Compare on the October-champion check: the scripted check plays different opponents in each arm.",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "generations": 60,
+  "final_checks": 3,
+  "baseline": "two_kinds",
+  "base": {
+    "servers": 9,
+    "matches": 54,
+    "sigma": 0.03,
+    "step_size": 0.5,
+    "recombine": "pairs",
+    "eval_every": 10,
+    "eval_matches": 18,
+    "init": "models/lab_start.txt",
+    "opponent": "models/frc_frozen_gen150.txt",
+    "env": {
+      "FELIX_REALISM": "1",
+      "FELIX_REALISM_FELIX_FAIL": "0.5",
+      "FELIX_ROBOT": "random",
+      "FELIX_PIECES": "random",
+      "FELIX_RULES": "random",
+      "FELIX_SCRIPTED": "mix",
+      "FELIX_PREDICTOR": ""
+    }
+  },
+  "arms": {
+    "two_kinds": {},
+    "six_kinds": {
+      "env": {
+        "FELIX_SCRIPTED": "styles"
+      }
+    }
+  }
+}

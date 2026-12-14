@@ -7,7 +7,9 @@
 ##      <- {"obs":[...],"done":bool,"t":s} and, when done, "result": {"score":{"blue":..,"red":..}, "robots":[per robot stats]}
 ##   -> {"cmd":"close"}
 ## FELIX_SCRIPTED (environment): who drives the robots F.E.L.I.X. does not: "" = the scripted drivers (bot_brain.gd),
-## "meco" = the MECO-style strategy (meco_style_brain.gd) on the coded skills, "mix" = MECO-style in odd-seed matches.
+## "meco" = the MECO-style strategy (meco_style_brain.gd) on the coded skills, "mix" = MECO-style in odd-seed matches,
+## "defence" / "hoard" / "cycle" / "zone" = that style (style_brain.gd), "styles" = by seed, one of: the scripted
+## drivers, MECO-style and the four styles (so F.E.L.I.X. meets six kinds of opponents).
 extends RefCounted
 
 const GameCore = preload("res://scripts/game_core.gd")
@@ -15,6 +17,7 @@ const FelixObs = preload("res://scripts/felix_obs.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")
 const FelixPilot = preload("res://scripts/felix_pilot.gd")
 const Meco = preload("res://scripts/meco_style_brain.gd")
+const Style = preload("res://scripts/style_brain.gd")
 const RandomRobot = preload("res://scripts/random_robot.gd")
 const Piece = preload("res://scripts/piece.gd")
 const Scoring = preload("res://scripts/scoring.gd")
@@ -29,6 +32,7 @@ var obs: Array = []                  # FelixObs per robot
 var brains: Array = []
 var pilots: Array = []               # FelixPilot per robot (used for F.E.L.I.X. robots)
 var meco := false                    # this match: the other robots play the MECO-style strategy
+var style := ""                      # this match's strategy for the other robots: "" = scripted drivers, "meco", or a style_brain.gd style
 
 
 func handle(line: String) -> String:
@@ -44,7 +48,13 @@ func handle(line: String) -> String:
 			_choose_rules(int(msg.get("seed", 1)))
 			core.reset(int(msg.get("seed", 1)))
 			var mode := OS.get_environment("FELIX_SCRIPTED")
-			meco = mode == "meco" or (mode == "mix" and int(msg.get("seed", 1)) % 2 == 1)
+			var kinds: Array = ["", "meco"] + Style.STYLES
+			style = "meco" if mode == "meco" or (mode == "mix" and int(msg.get("seed", 1)) % 2 == 1) else ""
+			if mode == "styles":
+				style = kinds[posmod(int(msg.get("seed", 1)), kinds.size())]
+			elif Style.STYLES.has(mode):
+				style = mode
+			meco = style == "meco"
 			_apply_realism(int(msg.get("seed", 1)), msg.get("felix", [0, 1, 2, 3, 4, 5]))
 			_apply_robot_profile(msg.get("felix", [0, 1, 2, 3, 4, 5]), int(msg.get("seed", 1)))
 			for r in core.robots:
@@ -67,7 +77,7 @@ func handle(line: String) -> String:
 				var b := BotBrain.new()
 				b.setup(core, i)
 				brains.append(b)
-			core.brains_ref = [] if meco else brains.filter(func(b): return not felix.has(b.robot_index))
+			core.brains_ref = [] if style != "" else brains.filter(func(b): return not felix.has(b.robot_index))
 			return JSON.stringify({"obs": _observe()})
 		"step":
 			var acts: Array = msg.get("actions", [])
@@ -80,13 +90,13 @@ func handle(line: String) -> String:
 				if a.size() != FelixPilot.ACTION_SIZE:
 					return _error("each action has %d numbers" % FelixPilot.ACTION_SIZE)
 				pilots[felix[k]].decide(a)
-			if meco:
+			if style != "":
 				for i in core.robots.size():
 					if not felix.has(i):
-						pilots[i].decide(Meco.decide(core, obs[i], i))
+						pilots[i].decide(Style.decide(style, core, obs[i], i))
 			for tick in TICKS:
 				for i in core.robots.size():
-					cmds[i] = pilots[i].command(core, obs[i]) if (felix.has(i) or meco) else brains[i].command(core)
+					cmds[i] = pilots[i].command(core, obs[i]) if (felix.has(i) or style != "") else brains[i].command(core)
 				core.step(cmds)
 				if core.over:
 					break
