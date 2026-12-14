@@ -168,6 +168,16 @@ void frcRecombine(std::vector<float>& theta, const std::vector<std::vector<float
   }
 }
 
+Mlp frcFitModel(const Mlp& m, int nIn, int nOut) {
+  if (m.inputSize() > nIn || m.outputSize() > nOut)
+    throw std::runtime_error("the model has " + std::to_string(m.inputSize()) + " inputs / " + std::to_string(m.outputSize()) +
+                             " outputs, frc_sim needs " + std::to_string(nIn) + " / " + std::to_string(nOut));
+  Mlp out = m;
+  if (out.inputSize() < nIn) out = out.withMoreInputs(nIn);
+  if (out.outputSize() < nOut) out = out.withMoreOutputs(nOut);
+  return out;
+}
+
 void frcRecombinePaired(std::vector<float>& theta, const std::vector<std::vector<float>>& eps, const std::vector<double>& fitness,
                         float sigma, float stepSize) {
   const size_t pairs = eps.size() / 2;
@@ -217,14 +227,11 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
   } else if (!cfg.initModel.empty()) {
     if (!Mlp::load(cfg.initModel, champ, err)) throw std::runtime_error(err);
   }
-  if (champ.inputSize() < nIn) {
-    std::printf("Widening the champion from %d to %d inputs (the new ones start at weight 0: same behaviour)\n", champ.inputSize(), nIn);
-    champ = champ.withMoreInputs(nIn);
+  if (champ.inputSize() < nIn || champ.outputSize() < nOut) {
+    std::printf("Widening the champion from %d inputs / %d outputs to %d / %d (the new ones start at weight 0: same behaviour)\n",
+                champ.inputSize(), champ.outputSize(), nIn, nOut);
   }
-  if (champ.inputSize() != nIn || champ.outputSize() != nOut)
-    throw std::runtime_error("the model has " + std::to_string(champ.inputSize()) + " inputs / " +
-                             std::to_string(champ.outputSize()) + " outputs, frc_sim needs " + std::to_string(nIn) + " / " +
-                             std::to_string(nOut));
+  champ = frcFitModel(champ, nIn, nOut);
   std::filesystem::create_directories(cfg.stateDir);
   std::filesystem::path lp(cfg.logPath);
   if (lp.has_parent_path()) std::filesystem::create_directories(lp.parent_path());
@@ -277,8 +284,8 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
   std::string frozenName = cfg.opponentModel;
   if (haveFrozen) {
     if (!Mlp::load(cfg.opponentModel, frozen, err)) throw std::runtime_error(err);
-    if (frozen.inputSize() < nIn) frozen = frozen.withMoreInputs(nIn);
-    if (frozen.inputSize() != nIn || frozen.outputSize() != nOut) throw std::runtime_error(cfg.opponentModel + " does not fit frc_sim");
+    try { frozen = frcFitModel(frozen, nIn, nOut); }
+    catch (const std::exception&) { throw std::runtime_error(cfg.opponentModel + " does not fit frc_sim"); }
     std::printf("Progress check 2: against the frozen model %s\n", cfg.opponentModel.c_str());
   }
   auto evaluateFrozen = [&](double& margin, double& winRate) {
@@ -319,8 +326,8 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
       Mlp m;
       std::string e;
       if (!Mlp::load(f, m, e)) continue;
-      if (m.inputSize() < nIn) m = m.withMoreInputs(nIn);
-      if (m.inputSize() == nIn && m.outputSize() == nOut) league.push_back(m);
+      try { league.push_back(frcFitModel(m, nIn, nOut)); }
+      catch (const std::exception&) {}   // made for a bigger simulator: not usable here
     }
     if (haveFrozen && league.size() < static_cast<size_t>(cfg.leagueMax)) league.push_back(frozen);
   };

@@ -94,6 +94,11 @@ double frcFitness(const json::Value& result, int robot);
 void frcRecombine(std::vector<float>& theta, const std::vector<std::vector<float>>& eps, const std::vector<double>& fitness,
                   float sigma, float stepSize, float eliteShare);
 
+// A model made for an earlier, smaller frc_sim (fewer inputs and / or outputs), widened to nIn / nOut. The added
+// inputs get weight 0 and the added outputs weight 0 and bias 0, so it plays exactly as before (frc_sim: an output
+// of 0 keeps the FREE gate closed). Throws when the model is bigger than the simulator.
+Mlp frcFitModel(const Mlp& m, int nIn, int nOut);
+
 // For noise pairs that played the same match (eps[2p] = e with fitness[2p], eps[2p + 1] = -e with fitness[2p + 1]):
 // theta += stepSize * sigma * sum_p u_p * e_p, where u_p has the sign of fitness[2p] - fitness[2p + 1] and a size
 // growing with the rank of that difference's size among the pairs (sum |u_p| = 1; a tie counts 0). What a match

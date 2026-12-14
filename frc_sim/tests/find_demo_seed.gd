@@ -36,7 +36,7 @@ func _initialize() -> void:
 			obs.append(fo)
 			pilots.append(p)
 		var decide := 0
-		var used := [0, 0, 0, 0, 0, 0]   # BLUE's decisions per behaviour
+		var used := [0, 0, 0, 0, 0, 0, 0]   # BLUE's decisions per behaviour
 		while not core.over:
 			if decide <= 0:
 				for i in core.robots.size():
@@ -55,7 +55,7 @@ func _initialize() -> void:
 		var total := 0
 		for u in used:
 			total += u
-		for k in 6:
+		for k in used.size():
 			mix += "  %s %d%%" % [FelixPilot.NAMES[k], roundi(100.0 * used[k] / maxi(total, 1))]
 		print("seed %d  blue %d  red %d  margin %+d  |%s" % [s, int(core.score.blue.total), int(core.score.red.total), int(core.score.blue.total - core.score.red.total), mix])
 	quit(0)

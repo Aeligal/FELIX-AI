@@ -1,7 +1,8 @@
 ## F.E.L.I.X. as the strategist: its network chooses WHAT to do, coded skills do it (like the coded map).
-## Network outputs (ACTION_SIZE = 7): six behaviour scores + a lane (-1..1, across the field in its alliance
-## frame, so the three robots of an alliance can spread out). Every decision (10 per second) the highest score
-## wins, but the current behaviour is kept unless another scores clearly higher (no flickering).
+## Network outputs (ACTION_SIZE = 12): six behaviour scores + a lane (-1..1, across the field in its alliance
+## frame, so the three robots of an alliance can spread out), then the FREE gate and its four settings. Every
+## decision (10 per second) the highest score wins, but the current behaviour is kept unless another scores
+## clearly higher (no flickering). Models with only the first 7 outputs (BASE_ACTIONS) never go FREE.
 ##   COLLECT  go for the nearest ball its camera sees, else the best remembered ball cell (in its lane, not one an
 ##            ally is closer to); intake on
 ##   SCORE    drive to its shooting spot (on the ring around its HUB, angle = lane) and fire while its HUB is
@@ -12,6 +13,12 @@
 ##   HERD     get behind the best remembered NEUTRAL ZONE ball cell (opponent side) and push the balls towards its
 ##            own side with the intake off
 ##   REFILL   collect at its DEPOT (while it remembers balls there), else wait at its OUTPOST for the human player
+##   FREE     (output 7 above FREE_GATE, whatever the six scores say) the network's own move: drive to the point
+##            it names (outputs 8, 9: along and across the field in its alliance frame, -1..1), facing the way it
+##            names (output 10 x 180 degrees), intake on unless output 11 is clearly negative. Nothing else is
+##            coded, so it can do what no behaviour above does: plough balls sideways, park in a lane, wait at a
+##            spot. A gate and not a seventh score: trained models' scores sit at 1.0, so a seventh score starting
+##            at 0 would never be tried; a gate at 0 is a small step from FREE_GATE, which training noise reaches.
 ## Everything it uses about balls and robots is what its own sensors saw (felix_obs.gd memory); the field is known.
 extends RefCounted
 
@@ -20,9 +27,11 @@ const BotBrain = preload("res://scripts/bot_brain.gd")
 const Fuel = preload("res://scripts/fuel.gd")
 const DriverObs = preload("res://scripts/driver_obs.gd")
 
-enum { COLLECT, SCORE, CLIMB, DEFEND, HERD, REFILL }
-const NAMES := ["collect", "score", "climb", "defend", "herd", "refill"]
-const ACTION_SIZE := 7
+enum { COLLECT, SCORE, CLIMB, DEFEND, HERD, REFILL, FREE }
+const NAMES := ["collect", "score", "climb", "defend", "herd", "refill", "free"]
+const ACTION_SIZE := 12
+const BASE_ACTIONS := 7          # the outputs of models from before FREE
+const FREE_GATE := 0.25          # output 7 above this: FREE
 const KEEP_MARGIN := 0.15        # another behaviour must score this much higher to take over
 const MIN_COMMIT := 1.0          # s a behaviour is kept at least (no flickering between choices)
 const SHOOT_RING := 2.8          # m from the HUB centre
@@ -40,6 +49,10 @@ var _spot := Vector2.INF        # SCORE: the shooting spot it chose (re-checked 
 var _spot_t := -1.0
 var _stall := 0.0                # s in SCORE since FUEL last left the robot
 var _stall_held := -1
+var free_target := Vector2.INF   # FREE: the point it named (field frame)
+var free_face := 0.0             # FREE: the facing it named (field frame, radians)
+var free_intake := true
+var _alliance := "blue"
 var _cell_cache := {}            # neutral_only -> [time, cell]: ball cells are chosen 5 times a second
 
 
@@ -90,6 +103,7 @@ func _drive_with_net(core, r, face: Vector2, out: Dictionary) -> void:
 func setup(core, robot_index: int) -> void:
 	index = robot_index
 	can_climb = core.robots[robot_index].climb_levels > 0
+	_alliance = core.robots[robot_index].alliance
 	nav.setup(core, robot_index)
 	behaviour = COLLECT
 	since = 0.0
@@ -97,7 +111,19 @@ func setup(core, robot_index: int) -> void:
 
 ## A new decision from the network output.
 func decide(out: PackedFloat32Array) -> void:
-	var best := behaviour if (can_climb or behaviour != CLIMB) else COLLECT
+	if out.size() >= ACTION_SIZE and out[7] > (FREE_GATE - KEEP_MARGIN if behaviour == FREE else FREE_GATE):
+		var p := Vector2((clampf(out[8], -1.0, 1.0) + 1.0) / 2.0 * Rules.FIELD_LENGTH, (clampf(out[9], -1.0, 1.0) + 1.0) / 2.0 * Rules.FIELD_WIDTH)
+		p = p.clamp(Vector2(0.4, 0.4), Vector2(Rules.FIELD_LENGTH - 0.4, Rules.FIELD_WIDTH - 0.4))
+		free_target = Rules.for_alliance(p, _alliance)
+		free_face = clampf(out[10], -1.0, 1.0) * PI + (PI if _alliance == "red" else 0.0)
+		free_intake = out[11] > -0.3
+		lane = clampf(out[6] * 2.0, -1.0, 1.0)
+		if behaviour != FREE:
+			behaviour = FREE
+			since = 0.0
+			_herd_pushing = false
+		return
+	var best := behaviour if ((can_climb or behaviour != CLIMB) and behaviour != FREE) else COLLECT
 	if since < MIN_COMMIT and best == behaviour:
 		lane = clampf(out[6] * 2.0, -1.0, 1.0)
 		return
@@ -191,6 +217,10 @@ func command(core, obs) -> Dictionary:
 				else:
 					nav._set_goal(behind, "herd-approach")
 					face = cell
+		FREE:
+			nav._set_goal(free_target, "free")
+			face = r.pos + Vector2.from_angle(free_face) * 4.0
+			out.intake = free_intake
 		REFILL:
 			var depot: Rect2 = core.field.depots[a]
 			var dc := depot.get_center()

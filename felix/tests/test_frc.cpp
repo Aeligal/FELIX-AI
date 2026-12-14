@@ -96,6 +96,27 @@ static void testPairedLearnsFaster() {
 }
 
 // A fake frc_sim: hello, reset (2 robots), 3 steps, then done with a result.
+// A model from before the simulator grew (fewer inputs, fewer outputs) still plays: the old outputs are the same
+// bits, the new ones are 0 (frc_sim: output 7 at 0 = the FREE gate stays closed).
+static void testFitModel() {
+  Mlp old({3, 4, 4, 2});
+  Rng rng(5);
+  for (float& p : old.params()) p = rng.uniform() - 0.5f;
+  Mlp fit = frcFitModel(old, 5, 4);
+  CHECK(fit.inputSize() == 5 && fit.outputSize() == 4);
+  std::vector<float> a = old.forward({0.3f, -0.7f, 0.9f});
+  std::vector<float> b = fit.forward({0.3f, -0.7f, 0.9f, 0.8f, -0.6f});
+  CHECK(b[0] == a[0] && b[1] == a[1] && b[2] == 0.0f && b[3] == 0.0f);
+  Mlp same = frcFitModel(old, 3, 2);
+  CHECK(same.params() == old.params());
+  bool threw = false;
+  try { frcFitModel(old, 2, 2); } catch (const std::exception&) { threw = true; }
+  CHECK(threw);
+  threw = false;
+  try { frcFitModel(old, 3, 1); } catch (const std::exception&) { threw = true; }
+  CHECK(threw);
+}
+
 static void testClient() {
   net::Listener l;
   std::string err;
@@ -137,6 +158,7 @@ int main() {
   testRecombine();
   testRecombinePaired();
   testPairedLearnsFaster();
+  testFitModel();
   testClient();
   TEST_MAIN_END();
 }

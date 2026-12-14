@@ -177,7 +177,7 @@ func _build_single(cl: CanvasLayer) -> void:
 
 func _load(p: String) -> Mlp:
 	var m := Mlp.new()
-	if p != "" and m.load_file(p) == "" and m.sizes[-1] == FelixPilot.ACTION_SIZE and m.sizes[0] <= FelixObs.OBS_SIZE:
+	if p != "" and m.load_file(p) == "" and (m.sizes[-1] == FelixPilot.ACTION_SIZE or m.sizes[-1] == FelixPilot.BASE_ACTIONS) and m.sizes[0] <= FelixObs.OBS_SIZE:
 		return m
 	return null
 
