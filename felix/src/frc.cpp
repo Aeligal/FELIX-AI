@@ -9,6 +9,7 @@
 #include <fstream>
 #include <numeric>
 #include <stdexcept>
+#include <atomic>
 #include <thread>
 
 #include "rng.h"
@@ -100,6 +101,16 @@ void parallel(std::vector<FrcClient>& clients, F fn) {
   for (std::thread& t : threads) t.join();
   for (const std::exception_ptr& e : errors)
     if (e) std::rethrow_exception(e);
+}
+
+// Plays jobs 0..n-1 on the simulators: each simulator takes the next free job when it finishes one, so a fast
+// simulator never waits for a slow one. Results do not depend on which simulator plays a job (the seed is per job).
+template <class F>
+void parallelJobs(std::vector<FrcClient>& clients, size_t n, F fn) {
+  std::atomic<size_t> next{0};
+  parallel(clients, [&](size_t c) {
+    for (size_t j = next++; j < n; j = next++) fn(c, j);
+  });
 }
 
 }  // namespace
@@ -270,11 +281,9 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
     for (int side = 0; side < 2; ++side)
       for (int k = 0; k < evalM; ++k) jobs.push_back({7000000LL + k, side});
     std::vector<MatchOut> outs(jobs.size());
-    parallel(clients, [&](size_t s) {
-      for (size_t j = s; j < jobs.size(); j += clients.size()) {
-        std::vector<int> felix = jobs[j].second == 0 ? std::vector<int>{0, 1, 2} : std::vector<int>{3, 4, 5};
-        outs[j] = playMatch(clients[s], jobs[j].first, felix, {&champ, &champ, &champ});
-      }
+    parallelJobs(clients, jobs.size(), [&](size_t s, size_t j) {
+      std::vector<int> felix = jobs[j].second == 0 ? std::vector<int>{0, 1, 2} : std::vector<int>{3, 4, 5};
+      outs[j] = playMatch(clients[s], jobs[j].first, felix, {&champ, &champ, &champ});
     });
     margin = winRate = felixPts = scriptedPts = 0;
     for (size_t j = 0; j < jobs.size(); ++j) {
@@ -306,13 +315,11 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
     for (int side = 0; side < 2; ++side)
       for (int k = 0; k < evalM; ++k) jobs.push_back({7200000LL + k, side});
     std::vector<MatchOut> outs(jobs.size());
-    parallel(clients, [&](size_t s) {
-      for (size_t j = s; j < jobs.size(); j += clients.size()) {
-        const bool champBlue = jobs[j].second == 0;
-        const Mlp* b = champBlue ? &champ : &frozen;
-        const Mlp* r = champBlue ? &frozen : &champ;
-        outs[j] = playMatch(clients[s], jobs[j].first, {0, 1, 2, 3, 4, 5}, {b, b, b, r, r, r});
-      }
+    parallelJobs(clients, jobs.size(), [&](size_t s, size_t j) {
+      const bool champBlue = jobs[j].second == 0;
+      const Mlp* b = champBlue ? &champ : &frozen;
+      const Mlp* r = champBlue ? &frozen : &champ;
+      outs[j] = playMatch(clients[s], jobs[j].first, {0, 1, 2, 3, 4, 5}, {b, b, b, r, r, r});
     });
     margin = winRate = 0;
     for (size_t j = 0; j < jobs.size(); ++j) {
@@ -425,15 +432,13 @@ int trainFrc(const FrcConfig& cfg, const std::atomic<bool>* stop) {
     };
     std::vector<double> fitness(static_cast<size_t>(P), 0.0);
     std::vector<MatchOut> outs(static_cast<size_t>(nMatches));
-    parallel(clients, [&](size_t c) {
-      for (size_t s = c; s < static_cast<size_t>(nMatches); s += clients.size()) {
-        std::vector<const Mlp*> nets;
-        for (size_t k = 0; k < nVariants[s]; ++k) nets.push_back(&variants[variantAt(s, k)]);
-        for (size_t k = nVariants[s]; k < felixOf[s].size(); ++k) nets.push_back(&league[static_cast<size_t>(leagueOf[s])]);
-        outs[s] = playMatch(clients[c], static_cast<long long>(cfg.seed) * 1000003LL + gen * 1000LL + static_cast<long long>(s / 2),
-                            felixOf[s], nets);
-        for (size_t k = 0; k < nVariants[s]; ++k) fitness[variantAt(s, k)] = outs[s].fitness[k];
-      }
+    parallelJobs(clients, static_cast<size_t>(nMatches), [&](size_t c, size_t s) {
+      std::vector<const Mlp*> nets;
+      for (size_t k = 0; k < nVariants[s]; ++k) nets.push_back(&variants[variantAt(s, k)]);
+      for (size_t k = nVariants[s]; k < felixOf[s].size(); ++k) nets.push_back(&league[static_cast<size_t>(leagueOf[s])]);
+      outs[s] = playMatch(clients[c], static_cast<long long>(cfg.seed) * 1000003LL + gen * 1000LL + static_cast<long long>(s / 2),
+                          felixOf[s], nets);
+      for (size_t k = 0; k < nVariants[s]; ++k) fitness[variantAt(s, k)] = outs[s].fitness[k];
     });
     std::vector<float> theta = champ.params();
     if (cfg.pairedUpdate) frcRecombinePaired(theta, eps, fitness, cfg.sigma, cfg.stepSize);
