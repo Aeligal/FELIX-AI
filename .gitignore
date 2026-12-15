@@ -52,6 +52,10 @@ fleet/kaggle_runner.log
 felix/lab/DEPLOYED_COMMIT
 experiments/*/*/seed_*/checkpoints/
 experiments/*/*/seed_*/out.txt
+fleet/server.log
+
+# Quest replay theater: recorded matches
+quest/replays/
 
 # public repo: ship the FRC champion
 !felix/models/frc_champion.txt
