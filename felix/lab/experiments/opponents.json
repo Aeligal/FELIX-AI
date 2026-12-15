@@ -1,6 +1,6 @@
 {
   "name": "opponents",
-  "question": "Does F.E.L.I.X. learn better against six kinds of opponents (scripted drivers, MECO-style, defence, hoard, cycle, zone) than against two (scripted drivers, MECO-style)? Compare on the October-champion check: the scripted check plays different opponents in each arm.",
+  "question": "Two questions on one shared baseline (scripted drivers + MECO-style, 32x32): (1) does F.E.L.I.X. learn better against six kinds of opponents (scripted drivers, MECO-style, defence, hoard, cycle, zone)? (2) does it learn better with 64x64 hidden layers? Compare on the October-champion check: the scripted check plays different opponents in the six_kinds arm. Same as running opponents + network_size separately, without running the identical baseline twice. Note: sigma is per weight, so the 64x64 arm gets a bigger total change per variant.",
   "seeds": [
     1,
     2,
@@ -38,6 +38,12 @@
       "env": {
         "FELIX_SCRIPTED": "styles"
       }
+    },
+    "hidden_64x64": {
+      "wider_hidden": [
+        64,
+        64
+      ]
     }
   }
 }
